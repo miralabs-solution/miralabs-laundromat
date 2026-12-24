@@ -100,6 +100,8 @@
     font-family: var(--font-sans);
     background-color: var(--background);
     color: var(--foreground);
+    overflow-x: clip;
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -108,6 +110,8 @@
     font-size: 16px;
     line-height: 25px;
     font-weight: 400;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
   }
 
   *:focus-visible {

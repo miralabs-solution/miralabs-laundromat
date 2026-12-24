@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { SignOutButton } from '@/components/sign-out-button';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/lib/i18n';
@@ -100,6 +100,21 @@ export function AdminShell({
   const { t } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileOpen]);
+
   const displayLabel = user.displayName || user.email || t.common.owner;
   const secondaryLabel =
     user.displayName && user.email ? user.email : user.role ?? t.common.owner;
@@ -107,7 +122,7 @@ export function AdminShell({
   const currentTitle = getCurrentPageLabel(pathname, t);
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-paper">
+    <div className="flex h-full max-h-dvh flex-col overflow-hidden bg-paper">
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
         <Link
           href="/admin"
@@ -136,7 +151,10 @@ export function AdminShell({
         </Button>
       </div>
 
-      <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-label="Admin navigation">
+      <nav
+        className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
+        aria-label="Admin navigation"
+      >
         {NAV_GROUPS.map((group) => (
           <div key={group.groupKey}>
             <div className="mb-1 px-3 text-caption font-semibold text-muted-foreground">
@@ -175,7 +193,7 @@ export function AdminShell({
         ))}
       </nav>
 
-      <div className="shrink-0 space-y-3 border-t border-border p-3">
+      <div className="shrink-0 space-y-3 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-2.5 rounded-md bg-background px-2.5 py-2">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ice text-supporting font-semibold text-primary-strong">
             {initial}
@@ -201,27 +219,31 @@ export function AdminShell({
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground lg:flex">
+    <div className="min-h-dvh bg-background text-foreground lg:flex">
       {/* Desktop fixed sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-paper lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:block print:hidden">
+      <aside className="hidden h-dvh max-h-dvh w-60 shrink-0 overflow-hidden border-r border-border bg-paper lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:block print:hidden">
         {sidebarContent}
       </aside>
 
       {/* Mobile slide-over drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden print:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-40 flex h-dvh max-h-dvh overflow-hidden overscroll-none lg:hidden print:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
           <div
-            className="fixed inset-0 bg-foreground/30 backdrop-blur-[1px]"
+            className="fixed inset-0 touch-none bg-foreground/30 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[85vw] border-r border-border bg-paper shadow-(--shadow-floating)">
+          <aside className="relative z-10 h-dvh max-h-dvh w-64 max-w-[85vw] overflow-hidden border-r border-border bg-paper shadow-(--shadow-floating)">
             {sidebarContent}
           </aside>
         </div>
       )}
 
       {/* Right column: shared top bar (desktop + mobile) + page content */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-60 print:pl-0">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:pl-60 print:pl-0">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-paper px-4 sm:px-6 print:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button

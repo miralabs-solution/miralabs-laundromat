@@ -9,7 +9,7 @@ export default async function HomePage() {
   const { t } = await getServerI18n();
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center bg-background px-4 py-8 sm:px-6">
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col items-center justify-center bg-background px-4 py-8 sm:px-6">
       <Card className="w-full text-center">
         <div className="mb-4 flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-supporting font-semibold text-primary-strong">
