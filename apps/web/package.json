@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-thai": "^5.3.1",
     "@laundro/adapter-auth-supabase": "workspace:*",
     "@laundro/adapter-eventbus-memory": "workspace:*",
     "@laundro/adapter-notify-telegram": "workspace:*",
@@ -22,12 +23,17 @@
     "@laundro/mod-ops": "workspace:*",
     "@laundro/mod-org": "workspace:*",
     "@laundro/ports": "workspace:*",
+    "@radix-ui/react-alert-dialog": "^1.2.6",
     "browser-image-compression": "^2.0.2",
+    "clsx": "^2.1.1",
     "html5-qrcode": "^2.3.8",
+    "lucide-react": "^1.96.0",
     "next": "^15.2.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.14",

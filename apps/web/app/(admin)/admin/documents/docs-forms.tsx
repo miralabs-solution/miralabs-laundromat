@@ -1,12 +1,22 @@
 'use client';
 
 import imageCompression from 'browser-image-compression';
-import { useActionState, useState } from 'react';
+import { Loader2, Trash2, Upload } from 'lucide-react';
+import { useActionState, useRef, useState } from 'react';
 import type { Asset } from '@laundro/mod-asset';
 import type { DocumentType } from '@laundro/mod-docs';
 import type { Branch } from '@laundro/mod-org';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/client';
-import { createDocumentAction, type ActionState } from '../actions';
+import {
+  createDocumentAction,
+  deleteDocumentAction,
+  type ActionState,
+} from '../actions';
 
 const INITIAL_STATE: ActionState = {};
 
@@ -19,6 +29,42 @@ const DOC_TYPE_KEYS: DocumentType[] = [
   'other',
 ];
 
+export function DeleteDocumentButton({
+  documentId,
+  title,
+}: {
+  documentId: string;
+  title: string;
+}) {
+  const { locale, t } = useI18n();
+  const isTh = locale === 'th';
+  const formRef = useRef<HTMLFormElement>(null);
+
+  return (
+    <form ref={formRef} action={deleteDocumentAction}>
+      <input type="hidden" name="documentId" value={documentId} />
+      <ConfirmDialog
+        destructive
+        title={isTh ? 'ยืนยันลบเอกสารนี้?' : 'Delete this document?'}
+        description={
+          isTh
+            ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
+            : `Delete "${title}" from the document vault? This action cannot be undone.`
+        }
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
+        onConfirm={() => formRef.current?.requestSubmit()}
+        trigger={
+          <Button type="button" variant="ghost" size="sm" className="text-error">
+            <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+            {t.common.delete}
+          </Button>
+        }
+      />
+    </form>
+  );
+}
+
 export function UploadDocumentForm({
   branches,
   assets,
@@ -27,6 +73,7 @@ export function UploadDocumentForm({
   assets: Asset[];
 }) {
   const { locale, t } = useI18n();
+  const isTh = locale === 'th';
   const [state, dispatch, isPending] = useActionState(
     createDocumentAction,
     INITIAL_STATE
@@ -76,144 +123,151 @@ export function UploadDocumentForm({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#2D3136]">{t.docs.uploadTitle}</h2>
-      <p className="mt-0.5 text-xs text-[#646B73]">{t.docs.subtitle}</p>
+    <Card>
+      <h2 className="text-section text-foreground">{t.docs.uploadTitle}</h2>
+      <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
 
       {(state.error || uploadError) && (
-        <div className="mt-4 rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-2.5 text-sm text-[#8F3B3B]">
+        <Alert tone="error" className="mt-4">
           {state.error ?? uploadError}
-        </div>
+        </Alert>
       )}
       {state.success && (
-        <div className="mt-4 rounded-xl border border-[#C6DDD8] bg-[#F2F8F6] px-4 py-2.5 text-sm text-[#2D5A52]">
+        <Alert tone="success" className="mt-4">
           {state.success}
-        </div>
+        </Alert>
       )}
 
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <input type="hidden" name="fileKey" value={fileKey} />
 
         <div>
-          <label htmlFor="doc-branch" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-branch"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.common.branch} *
           </label>
-          <select
+          <Select
             id="doc-branch"
             name="branchId"
             required
             value={branchId}
             onChange={(e) => setBranchId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor="doc-type" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-type"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.docs.docType} *
           </label>
-          <select
-            id="doc-type"
-            name="docType"
-            defaultValue="warranty"
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
-          >
+          <Select id="doc-type" name="docType" defaultValue="warranty">
             {DOC_TYPE_KEYS.map((key) => (
               <option key={key} value={key}>
                 {t.docs.types[key]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor="doc-asset" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-asset"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.docs.linkedAsset}
           </label>
-          <select
-            id="doc-asset"
-            name="assetId"
-            defaultValue=""
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
-          >
-            <option value="">{locale === 'th' ? 'ไม่ระบุ (ระดับสาขา)' : 'None (Branch-level)'}</option>
+          <Select id="doc-asset" name="assetId" defaultValue="">
+            <option value="">{isTh ? 'ไม่ระบุ (ระดับสาขา)' : 'None (Branch-level)'}</option>
             {branchAssets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} — {a.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="doc-title" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-title"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.docs.docTitle} *
           </label>
-          <input
+          <Input
             id="doc-title"
             name="title"
             type="text"
             required
             placeholder={
-              locale === 'th'
+              isTh
                 ? 'เช่น สัญญาเช่าร้าน สาขาสุขุมวิท 71 (2568-2571)'
                 : 'Sukhumvit 71 Shop Lease Agreement (2025-2028)'
             }
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
           />
         </div>
 
         <div>
-          <label htmlFor="doc-expiry" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-expiry"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.docs.expiresAt}
           </label>
-          <input
-            id="doc-expiry"
-            name="expiresAt"
-            type="date"
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
-          />
+          <Input id="doc-expiry" name="expiresAt" type="date" />
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="doc-file" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="doc-file"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.docs.fileLabel} *
           </label>
-          <input
+          <Input
             id="doc-file"
             type="file"
             accept="application/pdf,image/*"
             disabled={uploading}
             onChange={(e) => void handleFileChange(e.target.files?.[0])}
-            className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-1.5 text-xs"
+            className="py-2.5 text-supporting"
           />
           {fileKey && (
-            <p className="mt-1 text-[11px] font-medium text-[#2D5A52]">
-              {locale === 'th' ? 'อัปโหลดไฟล์เรียบร้อย ✓' : 'File uploaded to private vault ✓'}
+            <p className="mt-1 text-caption font-semibold text-success">
+              {isTh ? 'อัปโหลดไฟล์เรียบร้อย ✓' : 'File uploaded to private vault ✓'}
             </p>
           )}
         </div>
 
         <div className="flex items-end">
-          <button
+          <Button
             type="submit"
-            disabled={isPending || uploading || !fileKey}
-            className="w-full rounded-lg bg-[#3B6E6C] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
+            disabled={uploading || !fileKey}
+            aria-busy={isPending || uploading}
+            className="w-full"
           >
+            {isPending || uploading ? (
+              <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+            ) : (
+              <Upload className="size-5" strokeWidth={2} aria-hidden />
+            )}
             {uploading
               ? t.common.pleaseWait
               : isPending
                 ? t.common.saving
                 : t.docs.uploadButton}
-          </button>
+          </Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

@@ -1,3 +1,6 @@
+import { Camera, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
@@ -25,23 +28,23 @@ export default async function ChecklistsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          {t.nav.checklists}
+        <p className="text-caption font-semibold text-primary-strong">{t.nav.checklists}</p>
+        <h1 className="mt-1 text-title text-foreground">{t.checklists.title}</h1>
+        <p className="mt-1 text-supporting text-muted-foreground">
+          {t.checklists.subtitle}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          {t.checklists.title}
-        </h1>
-        <p className="mt-1 text-sm text-[#646B73]">{t.checklists.subtitle}</p>
       </div>
 
       <CreateChecklistForm branches={branches} />
 
-      <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">{t.checklists.title}</h2>
+      <Card>
+        <h2 className="text-section text-foreground">{t.checklists.title}</h2>
         {templates.length === 0 ? (
-          <p className="mt-3 text-sm text-[#646B73]">{t.checklists.noItems}</p>
+          <p className="mt-3 text-supporting text-muted-foreground">
+            {t.checklists.noItems}
+          </p>
         ) : (
-          <div className="mt-4 divide-y divide-[#EFEFEA]">
+          <div className="mt-4 divide-y divide-border">
             {templates.map((tpl) => (
               <div
                 key={tpl.id}
@@ -49,23 +52,26 @@ export default async function ChecklistsPage() {
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[#F2F2EE] px-2 py-0.5 font-mono text-xs text-[#646B73]">
+                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-caption tabular-nums text-muted-foreground">
                       #{tpl.sortOrder}
                     </span>
                     <p
-                      className={`text-sm font-medium ${
-                        tpl.isActive ? 'text-[#2D3136]' : 'text-[#8C929A] line-through'
+                      className={`text-body font-semibold ${
+                        tpl.isActive
+                          ? 'text-foreground'
+                          : 'text-muted-foreground line-through'
                       }`}
                     >
                       {tpl.title}
                     </p>
                     {tpl.requiresPhoto && (
-                      <span className="rounded-full bg-[#FBF3E4] px-2.5 py-0.5 text-[11px] font-medium text-[#8C6126]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-0.5 text-caption font-semibold text-warning">
+                        <Camera className="size-3.5" strokeWidth={2} aria-hidden />
                         {t.checklists.photoRequiredBadge}
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-[#646B73]">
+                  <p className="mt-0.5 text-caption text-muted-foreground">
                     {t.common.branch}:{' '}
                     {tpl.branchId
                       ? branchNameById.get(tpl.branchId) ?? t.common.branch
@@ -81,10 +87,7 @@ export default async function ChecklistsPage() {
                       name="nextActive"
                       value={tpl.isActive ? 'false' : 'true'}
                     />
-                    <button
-                      type="submit"
-                      className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] hover:bg-[#F2F2EE]"
-                    >
+                    <Button type="submit" variant="outline" size="sm">
                       {tpl.isActive
                         ? locale === 'th'
                           ? 'ปิดใช้งาน'
@@ -92,24 +95,22 @@ export default async function ChecklistsPage() {
                         : locale === 'th'
                           ? 'เปิดใช้งาน'
                           : 'Enable'}
-                    </button>
+                    </Button>
                   </form>
 
                   <form action={deleteChecklistTemplateAction}>
                     <input type="hidden" name="templateId" value={tpl.id} />
-                    <button
-                      type="submit"
-                      className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#9B4A4A] hover:bg-[#FDF6F6]"
-                    >
+                    <Button type="submit" variant="ghost" size="sm" className="text-error">
+                      <Trash2 className="size-4" strokeWidth={2} aria-hidden />
                       {t.common.delete}
-                    </button>
+                    </Button>
                   </form>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

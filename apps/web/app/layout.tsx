@@ -1,22 +1,24 @@
+import '@fontsource-variable/noto-sans-thai';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { Toaster } from 'sonner';
 import { I18nProvider } from '@/lib/i18n/client';
 import { getServerLocale } from '@/lib/i18n/server';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Laundromat Ops — MiraLabs',
+  title: 'MiraLabs Laundry — Operations Console',
   description: 'Multi-tenant laundromat operations, asset maintenance, and finance platform.',
-  applicationName: 'Laundromat Ops',
+  applicationName: 'MiraLabs Laundry',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Laundromat Ops',
+    title: 'MiraLabs Laundry',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0f172a',
+  themeColor: '#2563EB',
   width: 'device-width',
   initialScale: 1,
 };
@@ -26,8 +28,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html lang={locale}>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
-        <I18nProvider initialLocale={locale}>{children}</I18nProvider>
+      <body className="min-h-screen bg-background text-foreground antialiased">
+        <I18nProvider initialLocale={locale}>
+          {children}
+          <Toaster position="top-center" richColors />
+        </I18nProvider>
       </body>
     </html>
   );

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { buttonClasses } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
@@ -29,35 +31,33 @@ export default async function TeamPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          {t.nav.team}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          {t.team.title}
-        </h1>
-        <p className="mt-1 text-sm text-[#646B73]">{t.team.subtitle}</p>
+        <p className="text-caption font-semibold text-primary-strong">{t.nav.team}</p>
+        <h1 className="mt-1 text-title text-foreground">{t.team.title}</h1>
+        <p className="mt-1 text-supporting text-muted-foreground">{t.team.subtitle}</p>
       </div>
 
       {branches.length === 0 ? (
-        <div className="rounded-2xl border border-[#E6E5E0] bg-white p-8 text-center">
-          <p className="text-sm font-medium text-[#2D3136]">{t.branches.noBranchesYet}</p>
+        <Card className="text-center">
+          <p className="text-body font-semibold text-foreground">
+            {t.branches.noBranchesYet}
+          </p>
           <Link
             href="/admin/branches"
-            className="mt-4 inline-block rounded-lg bg-[#3B6E6C] px-4 py-2 text-xs font-medium text-white hover:bg-[#315C5A]"
+            className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
           >
             {t.branches.title}
           </Link>
-        </div>
+        </Card>
       ) : (
         <GenerateInviteForm branches={branches} />
       )}
 
-      <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">{t.team.membersTitle}</h2>
+      <Card>
+        <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
         {members.length === 0 ? (
-          <p className="mt-3 text-sm text-[#646B73]">{t.team.noMembers}</p>
+          <p className="mt-3 text-supporting text-muted-foreground">{t.team.noMembers}</p>
         ) : (
-          <div className="mt-4 divide-y divide-[#EFEFEA]">
+          <div className="mt-4 divide-y divide-border">
             {members.map((member) => (
               <div
                 key={member.userId}
@@ -65,14 +65,14 @@ export default async function TeamPage() {
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-[#2D3136]">
+                    <p className="text-body font-semibold text-foreground">
                       {member.displayName}
                     </p>
-                    <span className="rounded-full bg-[#F2F2EE] px-2.5 py-0.5 text-[11px] font-medium text-[#2D3136]">
+                    <span className="rounded-full bg-neutral-soft px-2.5 py-0.5 text-caption font-semibold text-neutral">
                       {roleLabels[member.role] ?? member.role}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#646B73]">
+                  <p className="mt-0.5 text-caption text-muted-foreground">
                     {member.phone}
                     {member.email ? ` • ${member.email}` : ''}
                   </p>
@@ -80,12 +80,14 @@ export default async function TeamPage() {
 
                 <div className="flex flex-wrap gap-1.5">
                   {member.branchIds.length === 0 ? (
-                    <span className="text-xs text-[#646B73]">{t.common.allBranches}</span>
+                    <span className="text-caption text-muted-foreground">
+                      {t.common.allBranches}
+                    </span>
                   ) : (
                     member.branchIds.map((bid) => (
                       <span
                         key={bid}
-                        className="rounded-md bg-[#E9F3F0] px-2.5 py-0.5 text-xs font-medium text-[#2D5A52]"
+                        className="rounded-full bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info"
                       >
                         {branchNameById.get(bid) ?? t.common.branch}
                       </span>
@@ -96,7 +98,7 @@ export default async function TeamPage() {
             ))}
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

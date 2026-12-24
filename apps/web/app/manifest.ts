@@ -2,26 +2,19 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'MiraLabs Laundromat Ops',
-    short_name: 'LaundroOps',
-    description: 'Mobile-first laundromat operations & maid shift PWA',
-    lang: 'th',
+    name: 'MiraLabs Laundry — Operations',
+    short_name: 'MiraLabs Laundry',
+    description: 'Multi-branch laundromat operations, maintenance, and shift checklists.',
     start_url: '/maid',
-    scope: '/',
     display: 'standalone',
-    background_color: '#f7f7f5',
-    theme_color: '#3b6e6c',
+    background_color: '#F8FBFF',
+    theme_color: '#2563EB',
     orientation: 'portrait',
     icons: [
       {
-        src: '/icon-192.png',
-        sizes: '192x192',
-        type: 'image/png',
-      },
-      {
-        src: '/icon-512.png',
-        sizes: '512x512',
-        type: 'image/png',
+        src: '/icon.svg',
+        sizes: 'any',
+        type: 'image/svg+xml',
       },
     ],
   };

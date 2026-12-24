@@ -1,5 +1,9 @@
 import Link from 'next/link';
+import { Alert } from '@/components/ui/alert';
+import { buttonClasses } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { MaidJoinForm } from './join-form';
 
 export default async function MaidJoinPage({
@@ -7,39 +11,39 @@ export default async function MaidJoinPage({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { token } = await searchParams;
+  const [{ token }, { t }] = await Promise.all([searchParams, getServerI18n()]);
 
   if (!token) {
     return (
-      <div className="rounded-2xl border border-[#E6E5E0] bg-white p-6 text-center shadow-xs">
-        <h1 className="text-lg font-semibold text-[#2D3136]">Invite Link Missing</h1>
-        <p className="mt-2 text-sm text-[#646B73]">
-          Please open the invite link sent by your shop owner, or sign in with your phone
-          and PIN.
+      <Card className="mx-auto max-w-md text-center">
+        <h1 className="text-section text-foreground">{t.auth.invalidInviteTitle}</h1>
+        <p className="mt-2 text-supporting text-muted-foreground">
+          {t.auth.invalidInviteDesc}
         </p>
         <Link
           href="/maid/login"
-          className="mt-5 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#3B6E6C] px-6 text-sm font-medium text-white"
+          className={buttonClasses({ variant: 'default', size: 'lg', className: 'mt-5' })}
         >
-          Go to Staff Sign In
+          {t.auth.maidSignInButton}
         </Link>
-      </div>
+      </Card>
     );
   }
 
   const inspected = await container.org.inspectMaidInvite(token);
   if (inspected.isErr()) {
     return (
-      <div className="rounded-2xl border border-[#E8C5C5] bg-white p-6 text-center shadow-xs">
-        <h1 className="text-lg font-semibold text-[#8F3B3B]">Invite Link Invalid</h1>
-        <p className="mt-2 text-sm text-[#646B73]">{inspected.error.message}</p>
+      <Card className="mx-auto max-w-md space-y-4 text-center">
+        <Alert tone="error" title={t.auth.invalidInviteTitle}>
+          {inspected.error.message}
+        </Alert>
         <Link
           href="/maid/login"
-          className="mt-5 inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#E6E5E0] bg-[#FAFAF8] px-6 text-sm font-medium text-[#2D3136]"
+          className={buttonClasses({ variant: 'outline', size: 'lg', className: 'w-full' })}
         >
-          Staff Sign In
+          {t.auth.maidSignInButton}
         </Link>
-      </div>
+      </Card>
     );
   }
 

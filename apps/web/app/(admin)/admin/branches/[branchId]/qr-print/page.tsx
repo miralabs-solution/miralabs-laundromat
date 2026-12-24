@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
+import { buttonClasses } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
@@ -16,7 +18,7 @@ async function makeQrDataUrl(content: string): Promise<string> {
     width: 240,
     margin: 1,
     color: {
-      dark: '#1F2933',
+      dark: '#15304B',
       light: '#FFFFFF',
     },
   });
@@ -60,42 +62,42 @@ export default async function BranchQrPrintPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs print:hidden">
+      <Card className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div>
-          <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
+          <p className="text-caption font-semibold text-primary-strong">
             {t.branches.qrPrintTitle}
           </p>
-          <h1 className="mt-1 text-xl font-semibold text-[#2D3136]">{branch.name}</h1>
-          <p className="mt-0.5 text-xs text-[#646B73]">{t.branches.qrPrintSubtitle}</p>
+          <h1 className="mt-1 text-title text-foreground">{branch.name}</h1>
+          <p className="mt-0.5 text-supporting text-muted-foreground">
+            {t.branches.qrPrintSubtitle}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/branches"
-            className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3.5 py-2 text-xs font-medium text-[#2D3136] transition hover:bg-[#F2F2EE]"
+            className={buttonClasses({ variant: 'outline', size: 'sm' })}
           >
             {t.branches.backToBranches}
           </Link>
           <Link
             href={`/admin/assets?branchId=${branch.id}`}
-            className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3.5 py-2 text-xs font-medium text-[#2D3136] transition hover:bg-[#F2F2EE]"
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
           >
             {t.branches.manageAssets}
           </Link>
           <PrintSheetButton />
         </div>
-      </div>
+      </Card>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-3">
         {/* Branch Check-in QR Sticker */}
-        <div className="flex break-inside-avoid flex-col items-center justify-between rounded-xl border-2 border-dashed border-[#3B6E6C]/60 bg-white p-5 text-center print:rounded-none print:border print:border-dashed print:border-slate-500">
-          <div className="w-full border-b border-[#EFEFEA] pb-2.5">
-            <span className="inline-block rounded-full bg-[#E9F3F0] px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-[#2D5A52] uppercase">
+        <div className="flex break-inside-avoid flex-col items-center justify-between rounded-lg border-2 border-dashed border-primary bg-paper p-5 text-center print:rounded-none print:border print:border-dashed print:border-foreground">
+          <div className="w-full border-b border-border pb-2.5">
+            <span className="inline-block rounded-full bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info">
               {t.branches.branchCheckInQr}
             </span>
-            <h2 className="mt-1.5 text-base font-semibold text-[#2D3136]">
-              {branch.name}
-            </h2>
+            <h2 className="mt-1.5 text-section text-foreground">{branch.name}</h2>
           </div>
 
           <div className="my-4">
@@ -108,11 +110,11 @@ export default async function BranchQrPrintPage({
             />
           </div>
 
-          <div className="w-full border-t border-[#EFEFEA] pt-2.5">
-            <p className="text-[11px] font-medium text-[#2D3136]">
+          <div className="w-full border-t border-border pt-2.5">
+            <p className="text-caption font-semibold text-foreground">
               {t.branches.scanToCheckIn}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-[#646B73]">
+            <p className="mt-0.5 font-mono text-caption text-muted-foreground">
               TOKEN: {branch.checkinQrToken.slice(0, 12).toUpperCase()}
             </p>
           </div>
@@ -126,18 +128,18 @@ export default async function BranchQrPrintPage({
           return (
             <div
               key={asset.id}
-              className="flex break-inside-avoid flex-col items-center justify-between rounded-xl border border-dashed border-[#CFCFC7] bg-white p-5 text-center print:rounded-none print:border print:border-dashed print:border-slate-400"
+              className="flex break-inside-avoid flex-col items-center justify-between rounded-lg border border-dashed border-input bg-paper p-5 text-center print:rounded-none print:border print:border-dashed print:border-foreground"
             >
-              <div className="w-full border-b border-[#EFEFEA] pb-2.5">
+              <div className="w-full border-b border-border pb-2.5">
                 <div className="flex items-center justify-center gap-2">
-                  <span className="rounded bg-[#2D3136] px-2 py-0.5 font-mono text-xs font-bold text-white">
+                  <span className="rounded-md bg-foreground px-2 py-0.5 font-mono text-caption font-semibold text-paper">
                     {asset.code}
                   </span>
-                  <span className="text-[10px] font-medium tracking-wider text-[#646B73] uppercase">
+                  <span className="text-caption font-semibold text-muted-foreground">
                     {catLabel}
                   </span>
                 </div>
-                <h2 className="mt-1.5 text-sm font-semibold text-[#2D3136]">
+                <h2 className="mt-1.5 text-body font-semibold text-foreground">
                   {asset.name}
                 </h2>
               </div>
@@ -152,15 +154,15 @@ export default async function BranchQrPrintPage({
                 />
               </div>
 
-              <div className="w-full border-t border-[#EFEFEA] pt-2.5">
-                <p className="text-[11px] font-medium text-[#2D3136]">
+              <div className="w-full border-t border-border pt-2.5">
+                <p className="text-caption font-semibold text-foreground">
                   {t.branches.scanToReport}
                 </p>
-                <p className="mt-0.5 truncate text-[10px] text-[#646B73]">
+                <p className="mt-0.5 truncate text-caption text-muted-foreground">
                   {branch.name}
                   {asset.brand ? ` • ${asset.brand}` : ''}
                 </p>
-                <p className="mt-0.5 font-mono text-[10px] text-[#646B73]">
+                <p className="mt-0.5 font-mono text-caption text-muted-foreground">
                   TOKEN: {asset.qrToken.slice(0, 12).toUpperCase()}
                 </p>
               </div>

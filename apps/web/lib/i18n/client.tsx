@@ -73,7 +73,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
     <div
       role="group"
       aria-label="Language switcher"
-      className={`inline-flex items-center rounded-lg border border-[#E6E5E0] bg-[#F7F7F5] p-0.5 ${
+      className={`inline-flex items-center rounded-md border border-border bg-muted p-0.5 ${
         isPending ? 'opacity-70' : ''
       }`}
     >
@@ -82,12 +82,12 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         onClick={() => setLocale('th')}
         disabled={isPending}
         aria-pressed={locale === 'th'}
-        className={`rounded-md font-medium transition ${
-          compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+        className={`rounded-md text-caption font-semibold transition-colors duration-150 ${
+          compact ? 'min-h-[32px] px-2.5' : 'min-h-[36px] px-3'
         } ${
           locale === 'th'
-            ? 'bg-white text-[#2B5755] shadow-2xs'
-            : 'text-[#646B73] hover:text-[#2D3136]'
+            ? 'bg-paper text-primary-strong'
+            : 'text-muted-foreground hover:text-foreground'
         }`}
       >
         TH
@@ -97,12 +97,12 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         onClick={() => setLocale('en')}
         disabled={isPending}
         aria-pressed={locale === 'en'}
-        className={`rounded-md font-medium transition ${
-          compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+        className={`rounded-md text-caption font-semibold transition-colors duration-150 ${
+          compact ? 'min-h-[32px] px-2.5' : 'min-h-[36px] px-3'
         } ${
           locale === 'en'
-            ? 'bg-white text-[#2B5755] shadow-2xs'
-            : 'text-[#646B73] hover:text-[#2D3136]'
+            ? 'bg-paper text-primary-strong'
+            : 'text-muted-foreground hover:text-foreground'
         }`}
       >
         EN

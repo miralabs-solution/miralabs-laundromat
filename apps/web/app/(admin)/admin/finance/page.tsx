@@ -1,5 +1,11 @@
+import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { container } from '@/lib/container';
+import { formatDate } from '@/lib/format';
 import { getServerI18n } from '@/lib/i18n/server';
 import { formatSatangToThb as formatThb } from '@/lib/money';
 import { requireTenantContextOrRedirect } from '@/lib/session';
@@ -23,7 +29,7 @@ export default async function AdminFinancePage({
 }: {
   searchParams: Promise<{ branchId?: string; month?: string }>;
 }) {
-  const [ctx, { branchId, month: monthParam }, { t }] = await Promise.all([
+  const [ctx, { branchId, month: monthParam }, { locale, t }] = await Promise.all([
     requireTenantContextOrRedirect(),
     searchParams,
     getServerI18n(),
@@ -75,62 +81,50 @@ export default async function AdminFinancePage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-            {t.nav.finance}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-            {t.finance.title}
-          </h1>
-          <p className="mt-1 text-sm text-[#646B73]">{t.finance.subtitle}</p>
+          <p className="text-caption font-semibold text-primary-strong">{t.nav.finance}</p>
+          <h1 className="mt-1 text-title text-foreground">{t.finance.title}</h1>
+          <p className="mt-1 text-supporting text-muted-foreground">{t.finance.subtitle}</p>
         </div>
 
         <form method="GET" className="flex items-center gap-2">
           {branchId && <input type="hidden" name="branchId" value={branchId} />}
-          <input
-            name="month"
-            type="month"
-            defaultValue={ym}
-            className="rounded-lg border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs text-[#2D3136]"
-          />
-          <button
-            type="submit"
-            className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#2D3136] hover:bg-[#F2F2EE]"
-          >
+          <Input name="month" type="month" defaultValue={ym} className="w-44" />
+          <Button type="submit" variant="outline">
             {t.common.view}
-          </button>
+          </Button>
         </form>
       </div>
 
       {/* Monthly Summary Cards */}
       <section className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">
+        <Card>
+          <p className="text-caption font-semibold text-muted-foreground">
             {t.finance.totalIncome} ({ym})
           </p>
-          <p className="mt-2 text-2xl font-semibold text-[#2D5A52]">
+          <p className="mt-2 text-title tabular-nums text-success">
             {formatThb(summary.totalIncomeSatang)}
           </p>
-        </div>
-        <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">
+        </Card>
+        <Card>
+          <p className="text-caption font-semibold text-muted-foreground">
             {t.finance.totalExpense} ({ym})
           </p>
-          <p className="mt-2 text-2xl font-semibold text-[#8F3B3B]">
+          <p className="mt-2 text-title tabular-nums text-error">
             {formatThb(summary.totalExpenseSatang)}
           </p>
-        </div>
-        <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">
+        </Card>
+        <Card>
+          <p className="text-caption font-semibold text-muted-foreground">
             {t.finance.netBalance} ({ym})
           </p>
           <p
-            className={`mt-2 text-2xl font-semibold ${
-              summary.netBalanceSatang >= 0 ? 'text-[#2D3136]' : 'text-[#8F3B3B]'
+            className={`mt-2 text-title tabular-nums ${
+              summary.netBalanceSatang >= 0 ? 'text-foreground' : 'text-error'
             }`}
           >
             {formatThb(summary.netBalanceSatang)}
           </p>
-        </div>
+        </Card>
       </section>
 
       {branches.length > 0 && (
@@ -138,10 +132,10 @@ export default async function AdminFinancePage({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/admin/finance?month=${ym}`}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 !branchId
-                  ? 'bg-[#2D3136] text-white'
-                  : 'border border-[#E6E5E0] bg-white text-[#646B73]'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               {t.common.allBranches}
@@ -150,10 +144,10 @@ export default async function AdminFinancePage({
               <Link
                 key={b.id}
                 href={`/admin/finance?month=${ym}&branchId=${b.id}`}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                   branchId === b.id
-                    ? 'bg-[#2D3136] text-white'
-                    : 'border border-[#E6E5E0] bg-white text-[#646B73]'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 {b.name}
@@ -170,14 +164,16 @@ export default async function AdminFinancePage({
       )}
 
       {/* Monthly Ledger */}
-      <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">
+      <Card>
+        <h2 className="text-section text-foreground">
           {t.finance.ledgerTitle} ({ym})
         </h2>
         {ledger.length === 0 ? (
-          <p className="mt-4 text-sm text-[#646B73]">{t.finance.noTransactions}</p>
+          <p className="mt-4 text-supporting text-muted-foreground">
+            {t.finance.noTransactions}
+          </p>
         ) : (
-          <div className="mt-4 divide-y divide-[#EFEFEA]">
+          <div className="mt-4 divide-y divide-border">
             {ledger.map((tx) => {
               const catLabel =
                 t.finance.categories[
@@ -190,22 +186,22 @@ export default async function AdminFinancePage({
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                          tx.type === 'income'
-                            ? 'bg-[#E9F3F0] text-[#2D5A52]'
-                            : 'bg-[#FBEAE5] text-[#9A4028]'
-                        }`}
-                      >
-                        {tx.type === 'income' ? t.finance.income : t.finance.expense}
-                      </span>
-                      <span className="text-sm font-medium text-[#2D3136]">
+                      <StatusBadge
+                        status={{
+                          label: tx.type === 'income' ? t.finance.income : t.finance.expense,
+                          tone: tx.type === 'income' ? 'success' : 'error',
+                          icon: tx.type === 'income' ? 'check' : 'alert',
+                        }}
+                      />
+                      <span className="text-body font-semibold text-foreground">
                         {catLabel}
                       </span>
-                      <span className="text-xs text-[#646B73]">• {tx.branchName}</span>
+                      <span className="text-caption text-muted-foreground">
+                        • {tx.branchName}
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs text-[#646B73]">
-                      {tx.occurredAt.toISOString().slice(0, 10)} •{' '}
+                    <p className="mt-1 text-caption text-muted-foreground">
+                      {formatDate(tx.occurredAt, locale)} •{' '}
                       {tx.paymentMethod.replace('_', ' ')}
                       {tx.note ? ` • ${tx.note}` : ''}
                     </p>
@@ -217,14 +213,15 @@ export default async function AdminFinancePage({
                         href={tx.receiptUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-medium text-[#3B6E6C] hover:underline"
+                        className="inline-flex items-center gap-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
                       >
+                        <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
                         {t.docs.openFile}
                       </a>
                     )}
                     <span
-                      className={`font-mono text-sm font-semibold ${
-                        tx.type === 'income' ? 'text-[#2D5A52]' : 'text-[#8F3B3B]'
+                      className={`text-body font-semibold tabular-nums ${
+                        tx.type === 'income' ? 'text-success' : 'text-error'
                       }`}
                     >
                       {tx.type === 'income' ? '+' : '-'}
@@ -236,7 +233,7 @@ export default async function AdminFinancePage({
             })}
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

@@ -1,9 +1,15 @@
 'use client';
 
+import { ArrowLeft, Camera, Check, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupplyLevel } from '@laundro/mod-ops';
+import { Alert } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input, Textarea } from '@/components/ui/input';
 import { createWebDeviceAdapter } from '@/lib/device-web';
 import { useI18n } from '@/lib/i18n/client';
 import { submitShiftReportAction } from '../actions';
@@ -84,7 +90,6 @@ export function ShiftChecklistClient({
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore local draft on mount (AC 2.3 offline-safe draft)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(draftStorageKey);
@@ -102,7 +107,6 @@ export function ShiftChecklistClient({
     }
   }, [draftStorageKey]);
 
-  // Persist local draft on changes
   useEffect(() => {
     try {
       const serializableItems: Record<string, ItemDraft> = {};
@@ -149,7 +153,7 @@ export function ShiftChecklistClient({
 
   const handleItemPhoto = async (templateId: string) => {
     setError(null);
-    setBusyLabel(isTh ? 'กำลังอัปโหลดรูป...' : 'Uploading item photo...');
+    setBusyLabel(isTh ? 'กำลังอัปโหลดรูป…' : 'Uploading item photo…');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       const fileKey = await uploadPhotoBlob(captured.blob, branchId);
@@ -180,7 +184,7 @@ export function ShiftChecklistClient({
 
   const handleCheckOutPhoto = async () => {
     setError(null);
-    setBusyLabel(isTh ? 'กำลังอัปโหลดรูปสรุปปิดกะ...' : 'Uploading checkout photo...');
+    setBusyLabel(isTh ? 'กำลังอัปโหลดรูปสรุปปิดกะ…' : 'Uploading checkout photo…');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       setCheckOutPreview(captured.previewUrl);
@@ -240,46 +244,36 @@ export function ShiftChecklistClient({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-lg space-y-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-            {branchName}
-          </p>
-          <h1 className="mt-0.5 text-xl font-semibold text-[#2D3136]">
-            {t.maid.checklistTitle}
-          </h1>
+          <p className="text-caption font-semibold text-primary-strong">{branchName}</p>
+          <h1 className="mt-0.5 text-title text-foreground">{t.maid.checklistTitle}</h1>
         </div>
-        <Link
-          href="/maid"
-          className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#646B73]"
-        >
+        <Link href="/maid" className={buttonClasses({ variant: 'outline', size: 'sm' })}>
+          <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
           {t.common.back}
         </Link>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-3 text-sm text-[#8F3B3B]">
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="error">{error}</Alert>}
 
       {/* Checklist Items */}
       <section className="space-y-3">
         {templates.length === 0 ? (
-          <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 text-sm text-[#646B73]">
-            {t.checklists.noItems}
-          </div>
+          <Card>
+            <p className="text-supporting text-muted-foreground">{t.checklists.noItems}</p>
+          </Card>
         ) : (
           templates.map((tpl) => {
             const draft = items[tpl.id] ?? { isChecked: false, photoKey: null, note: '' };
             return (
               <div
                 key={tpl.id}
-                className={`rounded-2xl border p-4 transition ${
+                className={`rounded-lg border p-4 transition-colors duration-150 ${
                   draft.isChecked
-                    ? 'border-[#B9D5CE] bg-[#F4FAF8]'
-                    : 'border-[#E6E5E0] bg-white'
+                    ? 'border-primary bg-ice/40'
+                    : 'border-border bg-paper'
                 }`}
               >
                 <button
@@ -288,52 +282,57 @@ export function ShiftChecklistClient({
                   className="flex min-h-[44px] w-full items-center gap-3 text-left"
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-sm font-bold ${
+                    className={`flex size-6 shrink-0 items-center justify-center rounded-md border ${
                       draft.isChecked
-                        ? 'border-[#3B6E6C] bg-[#3B6E6C] text-white'
-                        : 'border-[#CFCFC7] bg-[#FAFAF8] text-transparent'
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-input bg-paper text-transparent'
                     }`}
                   >
-                    ✓
+                    <Check className="size-4" strokeWidth={2.5} aria-hidden />
                   </span>
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-[#2D3136]">{tpl.title}</p>
+                    <p className="text-body font-semibold text-foreground">{tpl.title}</p>
                     {tpl.requiresPhoto && (
-                      <p className="mt-0.5 text-[11px] text-[#8C6126]">
+                      <p className="mt-0.5 text-caption font-semibold text-warning">
                         {t.checklists.photoRequiredBadge}
                       </p>
                     )}
                   </div>
                 </button>
 
-                <div className="mt-3 flex items-center justify-between gap-2 pl-10">
-                  <button
-                    type="button"
+                <div className="mt-3 flex items-center justify-between gap-2 pl-9">
+                  <Button
+                    variant="outline"
+                    size="sm"
                     disabled={Boolean(busyLabel)}
                     onClick={() => handleItemPhoto(tpl.id)}
-                    className="min-h-[40px] rounded-xl border border-[#DCDCD5] bg-white px-3.5 text-xs font-medium text-[#2D3136] active:scale-[0.99] disabled:opacity-60"
                   >
+                    <Camera className="size-4" strokeWidth={2} aria-hidden />
                     {draft.photoKey
                       ? isTh
-                        ? 'ถ่ายรูปใหม่ ✓'
-                        : 'Retake Photo ✓'
+                        ? 'ถ่ายรูปใหม่'
+                        : 'Retake Photo'
                       : isTh
                         ? 'ถ่ายรูปยืนยัน'
                         : 'Add Photo'}
-                  </button>
+                  </Button>
                   {draft.photoKey && (
-                    <span className="text-[11px] font-medium text-[#2D5A52]">
-                      {isTh ? 'อัปโหลดแล้ว' : 'Uploaded'}
-                    </span>
+                    <StatusBadge
+                      status={{
+                        label: isTh ? 'อัปโหลดแล้ว' : 'Uploaded',
+                        tone: 'success',
+                        icon: 'check',
+                      }}
+                    />
                   )}
                 </div>
 
                 {draft.previewUrl && (
-                  <div className="mt-2.5 pl-10">
+                  <div className="mt-3 pl-9">
                     <img
                       src={draft.previewUrl}
                       alt={tpl.title}
-                      className="h-28 w-full rounded-xl border border-[#E6E5E0] object-cover"
+                      className="h-32 w-full rounded-md border border-border object-cover"
                     />
                   </div>
                 )}
@@ -344,15 +343,18 @@ export function ShiftChecklistClient({
       </section>
 
       {/* Meters & Supply Levels */}
-      <section className="space-y-4 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-        <h2 className="text-sm font-semibold text-[#2D3136]">{t.maid.metersTitle}</h2>
+      <Card className="space-y-4">
+        <h2 className="text-section text-foreground">{t.maid.metersTitle}</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="water-meter" className="block text-xs font-medium text-[#646B73]">
+            <label
+              htmlFor="water-meter"
+              className="mb-1.5 block text-supporting font-semibold text-foreground"
+            >
               {t.maid.waterMeter}
             </label>
-            <input
+            <Input
               id="water-meter"
               type="number"
               inputMode="decimal"
@@ -360,17 +362,17 @@ export function ShiftChecklistClient({
               value={waterMeter}
               onChange={(e) => setWaterMeter(e.target.value)}
               placeholder="0.00"
-              className="mt-1 min-h-[46px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-3 text-base"
+              className="tabular-nums"
             />
           </div>
           <div>
             <label
               htmlFor="electric-meter"
-              className="block text-xs font-medium text-[#646B73]"
+              className="mb-1.5 block text-supporting font-semibold text-foreground"
             >
               {t.maid.electricMeter}
             </label>
-            <input
+            <Input
               id="electric-meter"
               type="number"
               inputMode="decimal"
@@ -378,23 +380,25 @@ export function ShiftChecklistClient({
               value={electricMeter}
               onChange={(e) => setElectricMeter(e.target.value)}
               placeholder="0.00"
-              className="mt-1 min-h-[46px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-3 text-base"
+              className="tabular-nums"
             />
           </div>
         </div>
 
         <div>
-          <span className="block text-xs font-medium text-[#646B73]">{t.maid.gasLevel}</span>
-          <div className="mt-1.5 grid grid-cols-3 gap-2">
+          <span className="mb-1.5 block text-supporting font-semibold text-foreground">
+            {t.maid.gasLevel}
+          </span>
+          <div className="grid grid-cols-3 gap-2">
             {supplyOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setGasLevel(opt.value)}
-                className={`min-h-[44px] rounded-xl border text-xs font-semibold transition ${
+                className={`min-h-[48px] rounded-md border text-supporting font-semibold transition-colors duration-150 ${
                   gasLevel === opt.value
-                    ? 'border-[#3B6E6C] bg-[#3B6E6C] text-white'
-                    : 'border-[#DCDCD5] bg-[#FAFAF8] text-[#2D3136]'
+                    ? 'border-2 border-primary bg-ice text-primary-strong'
+                    : 'border-border bg-paper text-foreground hover:bg-muted'
                 }`}
               >
                 {opt.label}
@@ -404,19 +408,19 @@ export function ShiftChecklistClient({
         </div>
 
         <div>
-          <span className="block text-xs font-medium text-[#646B73]">
+          <span className="mb-1.5 block text-supporting font-semibold text-foreground">
             {t.maid.detergentLevel}
           </span>
-          <div className="mt-1.5 grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {supplyOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setDetergentLevel(opt.value)}
-                className={`min-h-[44px] rounded-xl border text-xs font-semibold transition ${
+                className={`min-h-[48px] rounded-md border text-supporting font-semibold transition-colors duration-150 ${
                   detergentLevel === opt.value
-                    ? 'border-[#3B6E6C] bg-[#3B6E6C] text-white'
-                    : 'border-[#DCDCD5] bg-[#FAFAF8] text-[#2D3136]'
+                    ? 'border-2 border-primary bg-ice text-primary-strong'
+                    : 'border-border bg-paper text-foreground hover:bg-muted'
                 }`}
               >
                 {opt.label}
@@ -426,28 +430,31 @@ export function ShiftChecklistClient({
         </div>
 
         <div>
-          <label htmlFor="shift-notes" className="block text-xs font-medium text-[#646B73]">
+          <label
+            htmlFor="shift-notes"
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
             {t.common.notes} ({t.common.optional})
           </label>
-          <textarea
+          <Textarea
             id="shift-notes"
             rows={2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder={
-              isTh ? 'ปัญหาหรือข้อสังเกตเพิ่มเติม...' : 'Any issues or observations...'
+              isTh ? 'ปัญหาหรือข้อสังเกตเพิ่มเติม…' : 'Any issues or observations…'
             }
-            className="mt-1 w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] p-3 text-sm"
           />
         </div>
 
         <div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
             disabled={Boolean(busyLabel)}
             onClick={handleCheckOutPhoto}
-            className="min-h-[48px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-4 text-xs font-medium text-[#2D3136]"
+            className="w-full"
           >
+            <Camera className="size-5" strokeWidth={2} aria-hidden />
             {checkOutPhotoKey
               ? isTh
                 ? 'ถ่ายรูปสภาพร้านปิดกะใหม่ ✓'
@@ -455,25 +462,27 @@ export function ShiftChecklistClient({
               : isTh
                 ? 'ถ่ายรูปสภาพร้านปิดกะ (ไม่บังคับ)'
                 : 'Take Checkout Summary Photo (Optional)'}
-          </button>
+          </Button>
           {checkOutPreview && (
             <img
               src={checkOutPreview}
               alt="Checkout summary"
-              className="mt-2 h-32 w-full rounded-xl border border-[#E6E5E0] object-cover"
+              className="mt-2 h-36 w-full rounded-md border border-border object-cover"
             />
           )}
         </div>
-      </section>
+      </Card>
 
-      <button
-        type="button"
+      <Button
+        size="lg"
         disabled={Boolean(busyLabel)}
+        aria-busy={Boolean(busyLabel)}
         onClick={handleSubmit}
-        className="min-h-[58px] w-full rounded-2xl bg-[#3B6E6C] px-5 text-base font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-[#315C5A] disabled:opacity-60"
+        className="w-full"
       >
+        {busyLabel && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
         {busyLabel ?? t.maid.submitReport}
-      </button>
+      </Button>
     </div>
   );
 }

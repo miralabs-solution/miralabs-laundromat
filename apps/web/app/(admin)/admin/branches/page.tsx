@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -37,33 +38,33 @@ export default async function BranchesPage() {
     container.org.listBranches(ctx),
   ]);
 
-  const orgName = orgResult.isOk() ? orgResult.value.name : t.common.appName;
+  const orgName = orgResult.isOk() ? orgResult.value.name : 'MiraLabs Laundry';
   const branches = branchesResult.isOk() ? branchesResult.value : [];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-            {orgName}
+          <p className="text-caption font-semibold text-primary-strong">{orgName}</p>
+          <h1 className="mt-1 text-title text-foreground">{t.branches.title}</h1>
+          <p className="mt-1 text-supporting text-muted-foreground">
+            {t.branches.subtitle}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-            {t.branches.title}
-          </h1>
-          <p className="mt-1 text-sm text-[#646B73]">{t.branches.subtitle}</p>
         </div>
-        <span className="rounded-full border border-[#E6E5E0] bg-white px-3 py-1 text-xs font-medium text-[#646B73]">
+        <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
           {branches.length} {t.nav.branches}
         </span>
       </div>
 
       <CreateBranchForm />
 
-      <section className="space-y-3">
+      <section className="space-y-4">
         {branches.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#DCDCD5] bg-white/70 p-10 text-center">
-            <p className="text-sm font-medium text-[#2D3136]">{t.branches.noBranchesYet}</p>
-          </div>
+          <Card className="border-dashed text-center">
+            <p className="text-body font-semibold text-foreground">
+              {t.branches.noBranchesYet}
+            </p>
+          </Card>
         ) : (
           branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)
         )}

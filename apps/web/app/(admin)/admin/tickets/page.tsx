@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { TicketStatus } from '@laundro/mod-asset';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
@@ -71,13 +72,9 @@ export default async function AdminTicketsPage({
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          {t.nav.tickets}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          {t.tickets.title}
-        </h1>
-        <p className="mt-1 text-sm text-[#646B73]">{t.tickets.subtitle}</p>
+        <p className="text-caption font-semibold text-primary-strong">{t.nav.tickets}</p>
+        <h1 className="mt-1 text-title text-foreground">{t.tickets.title}</h1>
+        <p className="mt-1 text-supporting text-muted-foreground">{t.tickets.subtitle}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -90,10 +87,10 @@ export default async function AdminTicketsPage({
             <Link
               key={tab.value ?? 'all'}
               href={href}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 isCurrent
-                  ? 'bg-[#2D3136] text-white'
-                  : 'border border-[#E6E5E0] bg-white text-[#646B73] hover:text-[#2D3136]'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -102,11 +99,13 @@ export default async function AdminTicketsPage({
         })}
       </div>
 
-      <section className="space-y-3">
+      <section className="space-y-4">
         {tickets.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#DCDCD5] bg-white/70 p-10 text-center">
-            <p className="text-sm font-medium text-[#2D3136]">{t.tickets.noTickets}</p>
-          </div>
+          <Card className="border-dashed text-center">
+            <p className="text-body font-semibold text-foreground">
+              {t.tickets.noTickets}
+            </p>
+          </Card>
         ) : (
           tickets.map((ticket) => (
             <AdminTicketCard

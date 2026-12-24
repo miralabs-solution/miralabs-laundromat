@@ -1,5 +1,7 @@
+import { WashingMachine } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { buttonClasses } from '@/components/ui/button';
 import { LanguageSwitcher } from '@/lib/i18n/client';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -30,21 +32,23 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#2D3136]">
-      <header className="border-b border-[#E6E5E0] bg-white/95 backdrop-blur-xs print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-paper print:hidden">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             href="/admin"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-[#2D3136]"
+            className="flex items-center gap-2 text-body font-semibold text-foreground"
           >
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#3B6E6C]" />
-            {t.common.appName}
+            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <WashingMachine className="size-5" strokeWidth={2} aria-hidden />
+            </span>
+            <span translate="no">MiraLabs Laundry</span>
           </Link>
           <div className="flex items-center gap-3">
             <LanguageSwitcher compact />
             <Link
               href="/admin/login"
-              className="rounded-lg bg-[#3B6E6C] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#315C5A]"
+              className={buttonClasses({ variant: 'default', size: 'sm' })}
             >
               {t.common.signIn}
             </Link>
@@ -52,7 +56,7 @@ export default async function AdminLayout({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 print:max-w-none print:p-0">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:p-0">
         {children}
       </main>
     </div>

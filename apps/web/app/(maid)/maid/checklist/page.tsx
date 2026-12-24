@@ -1,26 +1,36 @@
 import Link from 'next/link';
+import { buttonClasses } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { requireMaidSessionOrRedirect } from '@/lib/session';
 import { ShiftChecklistClient } from './checklist-client';
 
 export default async function MaidChecklistPage() {
-  const { tenant } = await requireMaidSessionOrRedirect();
+  const [{ tenant }, { locale, t }] = await Promise.all([
+    requireMaidSessionOrRedirect(),
+    getServerI18n(),
+  ]);
   const shiftResult = await container.ops.getActiveShift(tenant);
 
   if (shiftResult.isErr() || !shiftResult.value) {
     return (
-      <div className="rounded-2xl border border-[#E6E5E0] bg-white p-6 text-center shadow-xs">
-        <h1 className="text-lg font-semibold text-[#2D3136]">No Active Shift</h1>
-        <p className="mt-2 text-sm text-[#646B73]">
-          Please check in at your branch before filling out the shift checklist.
+      <Card className="mx-auto max-w-lg text-center">
+        <h1 className="text-section text-foreground">
+          {locale === 'th' ? 'ยังไม่ได้ลงเวลาเข้างาน' : 'No Active Shift'}
+        </h1>
+        <p className="mt-2 text-supporting text-muted-foreground">
+          {locale === 'th'
+            ? 'กรุณาลงเวลาเข้างานที่สาขาก่อนส่งรายงานเช็กลิสต์ประจำกะ'
+            : 'Please check in at your branch before filling out the shift checklist.'}
         </p>
         <Link
           href="/maid"
-          className="mt-5 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#3B6E6C] px-6 text-sm font-medium text-white"
+          className={buttonClasses({ variant: 'default', size: 'lg', className: 'mt-5' })}
         >
-          Back to Check-In
+          {t.common.back}
         </Link>
-      </div>
+      </Card>
     );
   }
 
@@ -31,10 +41,10 @@ export default async function MaidChecklistPage() {
       attendanceLogId={attendance.id}
       branchId={attendance.branchId}
       branchName={branchName}
-      templates={templates.map((t) => ({
-        id: t.id,
-        title: t.title,
-        requiresPhoto: t.requiresPhoto,
+      templates={templates.map((tpl) => ({
+        id: tpl.id,
+        title: tpl.title,
+        requiresPhoto: tpl.requiresPhoto,
       }))}
     />
   );

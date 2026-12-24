@@ -1,5 +1,7 @@
+import { LogOut, WashingMachine } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { LanguageSwitcher } from '@/lib/i18n/client';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -15,36 +17,36 @@ export default async function MaidLayout({
   ]);
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#2D3136]">
+    <div className="min-h-screen bg-background text-foreground">
       <LineBrowserBanner />
 
-      <header className="sticky top-0 z-20 border-b border-[#E6E5E0] bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-20 border-b border-border bg-paper shadow-(--shadow-floating)">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-2.5 sm:px-6">
           <Link
             href="/maid"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-[#2D3136]"
+            className="flex items-center gap-2 text-body font-semibold text-foreground"
           >
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#3B6E6C]" />
-            {t.common.staffAppName}
+            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <WashingMachine className="size-5" strokeWidth={2} aria-hidden />
+            </span>
+            <span>{t.common.staffAppName}</span>
           </Link>
 
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
             {authUser?.tenant && (
               <form action={maidSignOutAction}>
-                <button
-                  type="submit"
-                  className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#646B73]"
-                >
-                  {t.common.signOut}
-                </button>
+                <Button type="submit" variant="outline" size="sm">
+                  <LogOut className="size-4" strokeWidth={2} aria-hidden />
+                  <span className="hidden sm:inline">{t.common.signOut}</span>
+                </Button>
               </form>
             )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-4 py-6 pb-12">{children}</main>
+      <main className="mx-auto max-w-3xl px-4 py-6 pb-12 sm:px-6">{children}</main>
     </div>
   );
 }
