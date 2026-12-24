@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   FileText,
   LayoutDashboard,
-  LogOut,
   Menu,
   Users,
   Wallet,
@@ -16,6 +15,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ComponentType, type ReactNode } from 'react';
+import { SignOutButton } from '@/components/sign-out-button';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/lib/i18n';
 import { LanguageSwitcher, useI18n } from '@/lib/i18n/client';
@@ -136,7 +136,7 @@ export function AdminShell({
         </Button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Admin navigation">
+      <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-label="Admin navigation">
         {NAV_GROUPS.map((group) => (
           <div key={group.groupKey}>
             <div className="mb-1 px-3 text-caption font-semibold text-muted-foreground">
@@ -175,8 +175,22 @@ export function AdminShell({
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-border px-4 py-3">
-        <p className="text-caption text-muted-foreground">
+      <div className="shrink-0 space-y-3 border-t border-border p-3">
+        <div className="flex items-center gap-2.5 rounded-md bg-background px-2.5 py-2">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ice text-supporting font-semibold text-primary-strong">
+            {initial}
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-supporting font-semibold text-foreground">
+              {displayLabel}
+            </div>
+            <div className="truncate text-caption text-muted-foreground">
+              {secondaryLabel}
+            </div>
+          </div>
+        </div>
+
+        <p className="px-1 text-caption text-muted-foreground">
           Powered by{' '}
           <span className="font-semibold text-foreground" translate="no">
             MiraLabs Solution
@@ -224,27 +238,7 @@ export function AdminShell({
 
           <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             <LanguageSwitcher compact />
-
-            <div className="hidden items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 sm:flex">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ice text-caption font-semibold text-primary-strong">
-                {initial}
-              </span>
-              <div className="max-w-[160px] leading-tight">
-                <div className="truncate text-caption font-semibold text-foreground">
-                  {displayLabel}
-                </div>
-                <div className="truncate text-caption text-muted-foreground">
-                  {secondaryLabel}
-                </div>
-              </div>
-            </div>
-
-            <form action={signOutAction}>
-              <Button type="submit" variant="outline" size="sm">
-                <LogOut className="size-4" strokeWidth={2} aria-hidden />
-                <span className="hidden sm:inline">{t.common.signOut}</span>
-              </Button>
-            </form>
+            <SignOutButton signOutAction={signOutAction} />
           </div>
         </header>
 

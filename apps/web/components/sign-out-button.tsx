@@ -1,0 +1,43 @@
+'use client';
+
+import { Loader2, LogOut } from 'lucide-react';
+import { useTransition } from 'react';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useI18n } from '@/lib/i18n/client';
+
+export function SignOutButton({
+  signOutAction,
+}: {
+  signOutAction: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [isPending, startTransition] = useTransition();
+
+  return (
+    <ConfirmDialog
+      title={t.common.signOutConfirmTitle}
+      description={t.common.signOutConfirmDesc}
+      confirmLabel={t.common.signOut}
+      cancelLabel={t.common.cancel}
+      destructive
+      onConfirm={() => {
+        startTransition(() => {
+          void signOutAction();
+        });
+      }}
+      trigger={
+        <Button type="button" variant="outline" size="sm" aria-busy={isPending}>
+          {isPending ? (
+            <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+          ) : (
+            <LogOut className="size-4" strokeWidth={2} aria-hidden />
+          )}
+          <span className="hidden sm:inline">
+            {isPending ? t.common.signingOut : t.common.signOut}
+          </span>
+        </Button>
+      }
+    />
+  );
+}

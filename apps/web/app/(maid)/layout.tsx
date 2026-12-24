@@ -1,7 +1,7 @@
-import { LogOut, WashingMachine } from 'lucide-react';
+import { WashingMachine } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { SignOutButton } from '@/components/sign-out-button';
 import { LanguageSwitcher } from '@/lib/i18n/client';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -34,14 +34,7 @@ export default async function MaidLayout({
 
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
-            {authUser?.tenant && (
-              <form action={maidSignOutAction}>
-                <Button type="submit" variant="outline" size="sm">
-                  <LogOut className="size-4" strokeWidth={2} aria-hidden />
-                  <span className="hidden sm:inline">{t.common.signOut}</span>
-                </Button>
-              </form>
-            )}
+            {authUser?.tenant && <SignOutButton signOutAction={maidSignOutAction} />}
           </div>
         </div>
       </header>
