@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import { GenerateInviteForm } from './team-forms';
 
 export default async function TeamPage() {
-  const ctx = await requireTenantContextOrRedirect();
+  const [ctx, { t }] = await Promise.all([
+    requireTenantContextOrRedirect(),
+    getServerI18n(),
+  ]);
 
   const [branchesResult, membersResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -15,31 +19,33 @@ export default async function TeamPage() {
   const members = membersResult.isOk() ? membersResult.value : [];
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 
+  const roleLabels: Record<string, string> = {
+    owner: t.common.owner,
+    manager: t.common.manager,
+    maid: t.common.maid,
+    technician: t.common.technician,
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          Team &amp; Onboarding
+          {t.nav.team}
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          Staff &amp; Maid Invites
+          {t.team.title}
         </h1>
-        <p className="mt-1 text-sm text-[#646B73]">
-          Invite branch maids via shareable link and review organization memberships.
-        </p>
+        <p className="mt-1 text-sm text-[#646B73]">{t.team.subtitle}</p>
       </div>
 
       {branches.length === 0 ? (
         <div className="rounded-2xl border border-[#E6E5E0] bg-white p-8 text-center">
-          <p className="text-sm font-medium text-[#2D3136]">Create a branch first</p>
-          <p className="mt-1 text-xs text-[#646B73]">
-            Add at least one branch before generating maid invite links.
-          </p>
+          <p className="text-sm font-medium text-[#2D3136]">{t.branches.noBranchesYet}</p>
           <Link
             href="/admin/branches"
             className="mt-4 inline-block rounded-lg bg-[#3B6E6C] px-4 py-2 text-xs font-medium text-white hover:bg-[#315C5A]"
           >
-            Go to Branches
+            {t.branches.title}
           </Link>
         </div>
       ) : (
@@ -47,9 +53,9 @@ export default async function TeamPage() {
       )}
 
       <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">Organization Members</h2>
+        <h2 className="text-base font-semibold text-[#2D3136]">{t.team.membersTitle}</h2>
         {members.length === 0 ? (
-          <p className="mt-3 text-sm text-[#646B73]">No staff members registered yet.</p>
+          <p className="mt-3 text-sm text-[#646B73]">{t.team.noMembers}</p>
         ) : (
           <div className="mt-4 divide-y divide-[#EFEFEA]">
             {members.map((member) => (
@@ -62,8 +68,8 @@ export default async function TeamPage() {
                     <p className="text-sm font-semibold text-[#2D3136]">
                       {member.displayName}
                     </p>
-                    <span className="rounded-full bg-[#F2F2EE] px-2.5 py-0.5 text-[11px] font-medium capitalize text-[#2D3136]">
-                      {member.role}
+                    <span className="rounded-full bg-[#F2F2EE] px-2.5 py-0.5 text-[11px] font-medium text-[#2D3136]">
+                      {roleLabels[member.role] ?? member.role}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#646B73]">
@@ -74,14 +80,14 @@ export default async function TeamPage() {
 
                 <div className="flex flex-wrap gap-1.5">
                   {member.branchIds.length === 0 ? (
-                    <span className="text-xs text-[#646B73]">All / Unassigned</span>
+                    <span className="text-xs text-[#646B73]">{t.common.allBranches}</span>
                   ) : (
                     member.branchIds.map((bid) => (
                       <span
                         key={bid}
                         className="rounded-md bg-[#E9F3F0] px-2.5 py-0.5 text-xs font-medium text-[#2D5A52]"
                       >
-                        {branchNameById.get(bid) ?? 'Branch'}
+                        {branchNameById.get(bid) ?? t.common.branch}
                       </span>
                     ))
                   )}

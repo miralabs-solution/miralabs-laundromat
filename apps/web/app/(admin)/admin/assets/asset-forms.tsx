@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import type { Asset, AssetCategory, AssetStatus } from '@laundro/mod-asset';
 import type { Branch } from '@laundro/mod-org';
+import { useI18n } from '@/lib/i18n/client';
 import {
   createAssetAction,
   deleteAssetAction,
@@ -12,15 +13,6 @@ import {
 } from '../actions';
 
 const INITIAL_STATE: ActionState = {};
-
-const CATEGORY_LABELS: Record<AssetCategory, string> = {
-  washer: 'Washer',
-  dryer: 'Dryer',
-  coin_changer: 'Coin Changer',
-  vending: 'Vending',
-  cctv: 'CCTV',
-  other: 'Other',
-};
 
 const STATUS_STYLES: Record<AssetStatus, string> = {
   active: 'bg-[#E9F3F0] text-[#2D5A52]',
@@ -40,15 +32,22 @@ export function CreateAssetForm({
   branches: Branch[];
   defaultBranchId?: string;
 }) {
+  const { locale, t } = useI18n();
   const [state, dispatch, isPending] = useActionState(createAssetAction, INITIAL_STATE);
+
+  const categoryLabels: Record<AssetCategory, string> = {
+    washer: t.assets.categories.washer,
+    dryer: t.assets.categories.dryer,
+    coin_changer: t.assets.categories.coin_changer,
+    vending: locale === 'th' ? 'ตู้กดน้ำยา/สินค้า' : 'Vending',
+    cctv: 'CCTV',
+    other: t.assets.categories.other,
+  };
 
   return (
     <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#2D3136]">Register Machine / Asset</h2>
-      <p className="mt-0.5 text-xs text-[#646B73]">
-        Asset code must be unique per branch (e.g. W-01, D-02). A unique QR token is
-        generated automatically.
-      </p>
+      <h2 className="text-base font-semibold text-[#2D3136]">{t.assets.addAssetTitle}</h2>
+      <p className="mt-0.5 text-xs text-[#646B73]">{t.assets.subtitle}</p>
 
       {state.error && (
         <div className="mt-4 rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-2.5 text-sm text-[#8F3B3B]">
@@ -64,7 +63,7 @@ export function CreateAssetForm({
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label htmlFor="asset-branch" className="block text-xs font-medium text-[#646B73]">
-            Branch *
+            {t.common.branch} *
           </label>
           <select
             id="asset-branch"
@@ -83,7 +82,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-code" className="block text-xs font-medium text-[#646B73]">
-            Machine Code *
+            {t.assets.code} *
           </label>
           <input
             id="asset-code"
@@ -97,7 +96,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-name" className="block text-xs font-medium text-[#646B73]">
-            Display Name *
+            {t.assets.name} *
           </label>
           <input
             id="asset-name"
@@ -114,7 +113,7 @@ export function CreateAssetForm({
             htmlFor="asset-category"
             className="block text-xs font-medium text-[#646B73]"
           >
-            Category *
+            {t.assets.category} *
           </label>
           <select
             id="asset-category"
@@ -122,7 +121,7 @@ export function CreateAssetForm({
             defaultValue="washer"
             className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm text-[#2D3136] outline-none focus:border-[#3B6E6C] focus:bg-white"
           >
-            {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+            {Object.entries(categoryLabels).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -132,7 +131,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-brand" className="block text-xs font-medium text-[#646B73]">
-            Brand
+            {t.assets.brand}
           </label>
           <input
             id="asset-brand"
@@ -145,7 +144,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-model" className="block text-xs font-medium text-[#646B73]">
-            Model
+            {t.assets.model}
           </label>
           <input
             id="asset-model"
@@ -158,7 +157,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-serial" className="block text-xs font-medium text-[#646B73]">
-            Serial No.
+            {t.assets.serialNo}
           </label>
           <input
             id="asset-serial"
@@ -174,7 +173,7 @@ export function CreateAssetForm({
             htmlFor="asset-warranty"
             className="block text-xs font-medium text-[#646B73]"
           >
-            Warranty Until
+            {t.assets.warrantyUntil}
           </label>
           <input
             id="asset-warranty"
@@ -186,7 +185,7 @@ export function CreateAssetForm({
 
         <div className="sm:col-span-2">
           <label htmlFor="asset-vendor" className="block text-xs font-medium text-[#646B73]">
-            Technician / Vendor Contact
+            {t.assets.vendorContact}
           </label>
           <input
             id="asset-vendor"
@@ -199,7 +198,7 @@ export function CreateAssetForm({
 
         <div>
           <label htmlFor="asset-status" className="block text-xs font-medium text-[#646B73]">
-            Status
+            {t.common.status}
           </label>
           <select
             id="asset-status"
@@ -207,9 +206,9 @@ export function CreateAssetForm({
             defaultValue="active"
             className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-2 text-sm"
           >
-            <option value="active">Active</option>
-            <option value="maintenance">Maintenance</option>
-            <option value="retired">Retired</option>
+            <option value="active">{t.assets.statuses.active}</option>
+            <option value="maintenance">{t.assets.statuses.under_repair}</option>
+            <option value="retired">{t.assets.statuses.retired}</option>
           </select>
         </div>
 
@@ -219,7 +218,7 @@ export function CreateAssetForm({
             disabled={isPending}
             className="w-full rounded-lg bg-[#3B6E6C] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
           >
-            {isPending ? 'Adding...' : 'Add Asset'}
+            {isPending ? t.common.saving : t.assets.addAssetButton}
           </button>
         </div>
       </form>
@@ -234,8 +233,24 @@ export function AssetCard({
   asset: Asset;
   branchName: string;
 }) {
+  const { locale, t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [state, dispatch, isPending] = useActionState(updateAssetAction, INITIAL_STATE);
+
+  const categoryLabels: Record<AssetCategory, string> = {
+    washer: t.assets.categories.washer,
+    dryer: t.assets.categories.dryer,
+    coin_changer: t.assets.categories.coin_changer,
+    vending: locale === 'th' ? 'ตู้กดน้ำยา/สินค้า' : 'Vending',
+    cctv: 'CCTV',
+    other: t.assets.categories.other,
+  };
+
+  const statusLabels: Record<AssetStatus, string> = {
+    active: t.assets.statuses.active,
+    maintenance: t.assets.statuses.under_repair,
+    retired: t.assets.statuses.retired,
+  };
 
   return (
     <article className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
@@ -247,25 +262,35 @@ export function AssetCard({
             </span>
             <h3 className="text-base font-semibold text-[#2D3136]">{asset.name}</h3>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_STYLES[asset.status]}`}
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[asset.status]}`}
             >
-              {asset.status}
+              {statusLabels[asset.status]}
             </span>
           </div>
 
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#646B73]">
-            <span>Branch: {branchName}</span>
-            <span>Category: {CATEGORY_LABELS[asset.category]}</span>
+            <span>
+              {t.common.branch}: {branchName}
+            </span>
+            <span>
+              {t.assets.category}: {categoryLabels[asset.category]}
+            </span>
             {(asset.brand || asset.model) && (
               <span>
-                Model: {[asset.brand, asset.model].filter(Boolean).join(' ')}
+                {t.assets.model}: {[asset.brand, asset.model].filter(Boolean).join(' ')}
               </span>
             )}
             {asset.serialNo && <span>S/N: {asset.serialNo}</span>}
             {asset.warrantyUntil && (
-              <span>Warranty: {formatDateInput(asset.warrantyUntil)}</span>
+              <span>
+                {t.assets.warrantyUntil}: {formatDateInput(asset.warrantyUntil)}
+              </span>
             )}
-            {asset.vendorContact && <span>Vendor: {asset.vendorContact}</span>}
+            {asset.vendorContact && (
+              <span>
+                {t.assets.vendorContact}: {asset.vendorContact}
+              </span>
+            )}
           </div>
         </div>
 
@@ -275,7 +300,7 @@ export function AssetCard({
             onClick={() => setEditing((v) => !v)}
             className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] transition hover:bg-[#F2F2EE]"
           >
-            {editing ? 'Close' : 'Edit'}
+            {editing ? t.common.cancel : t.common.edit}
           </button>
         </div>
       </div>
@@ -297,7 +322,9 @@ export function AssetCard({
             <input type="hidden" name="assetId" value={asset.id} />
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Code</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.code}
+              </label>
               <input
                 name="code"
                 type="text"
@@ -308,7 +335,9 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Name</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.name}
+              </label>
               <input
                 name="name"
                 type="text"
@@ -319,13 +348,15 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Category</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.category}
+              </label>
               <select
                 name="category"
                 defaultValue={asset.category}
                 className="mt-1 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-1.5 text-sm"
               >
-                {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+                {Object.entries(categoryLabels).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
@@ -334,20 +365,24 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Status</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.common.status}
+              </label>
               <select
                 name="status"
                 defaultValue={asset.status}
                 className="mt-1 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-1.5 text-sm"
               >
-                <option value="active">Active</option>
-                <option value="maintenance">Maintenance</option>
-                <option value="retired">Retired</option>
+                <option value="active">{statusLabels.active}</option>
+                <option value="maintenance">{statusLabels.maintenance}</option>
+                <option value="retired">{statusLabels.retired}</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Brand</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.brand}
+              </label>
               <input
                 name="brand"
                 type="text"
@@ -357,7 +392,9 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Model</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.model}
+              </label>
               <input
                 name="model"
                 type="text"
@@ -367,7 +404,9 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Serial No.</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.assets.serialNo}
+              </label>
               <input
                 name="serialNo"
                 type="text"
@@ -378,7 +417,7 @@ export function AssetCard({
 
             <div>
               <label className="block text-xs font-medium text-[#646B73]">
-                Warranty Until
+                {t.assets.warrantyUntil}
               </label>
               <input
                 name="warrantyUntil"
@@ -390,7 +429,7 @@ export function AssetCard({
 
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-[#646B73]">
-                Vendor Contact
+                {t.assets.vendorContact}
               </label>
               <input
                 name="vendorContact"
@@ -406,7 +445,7 @@ export function AssetCard({
                 disabled={isPending}
                 className="w-full rounded-lg bg-[#3B6E6C] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
               >
-                {isPending ? 'Saving...' : 'Save Changes'}
+                {isPending ? t.common.saving : t.branches.saveChanges}
               </button>
             </div>
           </form>
@@ -419,7 +458,7 @@ export function AssetCard({
                 type="submit"
                 className="text-xs font-medium text-[#646B73] underline underline-offset-2 transition hover:text-[#2D3136]"
               >
-                Regenerate QR Token
+                {locale === 'th' ? 'สร้าง QR เครื่องใหม่' : 'Regenerate QR Token'}
               </button>
             </form>
 
@@ -430,7 +469,7 @@ export function AssetCard({
                 type="submit"
                 className="text-xs font-medium text-[#9B4A4A] underline underline-offset-2 transition hover:text-[#7A3535]"
               >
-                Delete Asset
+                {t.common.delete}
               </button>
             </form>
           </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 import {
   signInOwnerAction,
   signUpOwnerAction,
@@ -10,6 +11,7 @@ import {
 const INITIAL_STATE: ActionState = {};
 
 export function OwnerAuthForm() {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [signInState, signInDispatch, signInPending] = useActionState(
     signInOwnerAction,
@@ -27,15 +29,13 @@ export function OwnerAuthForm() {
     <div className="mx-auto max-w-md rounded-2xl border border-[#E6E5E0] bg-white p-8 shadow-xs">
       <div className="mb-6">
         <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          Owner Console
+          {t.common.ownerConsole}
         </p>
         <h1 className="mt-1 text-xl font-semibold text-[#2D3136]">
-          {mode === 'signin' ? 'Sign in to your account' : 'Create an owner account'}
+          {mode === 'signin' ? t.auth.signInTitle : t.auth.signUpTitle}
         </h1>
         <p className="mt-1 text-sm text-[#646B73]">
-          {mode === 'signin'
-            ? 'Manage branches, machine assets, and QR sticker sheets.'
-            : 'Start setting up your laundromat organization and branches.'}
+          {mode === 'signin' ? t.auth.signInSubtitle : t.auth.signUpSubtitle}
         </p>
       </div>
 
@@ -49,7 +49,7 @@ export function OwnerAuthForm() {
               : 'text-[#646B73] hover:text-[#2D3136]'
           }`}
         >
-          Sign In
+          {t.common.signIn}
         </button>
         <button
           type="button"
@@ -60,7 +60,7 @@ export function OwnerAuthForm() {
               : 'text-[#646B73] hover:text-[#2D3136]'
           }`}
         >
-          Sign Up
+          {t.common.signUp}
         </button>
       </div>
 
@@ -87,7 +87,7 @@ export function OwnerAuthForm() {
                 htmlFor="displayName"
                 className="block text-xs font-medium text-[#646B73]"
               >
-                Full Name
+                {t.auth.fullName}
               </label>
               <input
                 id="displayName"
@@ -100,7 +100,7 @@ export function OwnerAuthForm() {
             </div>
             <div>
               <label htmlFor="phone" className="block text-xs font-medium text-[#646B73]">
-                Phone Number
+                {t.auth.phone}
               </label>
               <input
                 id="phone"
@@ -116,7 +116,7 @@ export function OwnerAuthForm() {
 
         <div>
           <label htmlFor="email" className="block text-xs font-medium text-[#646B73]">
-            Email
+            {t.auth.email}
           </label>
           <input
             id="email"
@@ -131,7 +131,7 @@ export function OwnerAuthForm() {
 
         <div>
           <label htmlFor="password" className="block text-xs font-medium text-[#646B73]">
-            Password
+            {t.auth.password}
           </label>
           <input
             id="password"
@@ -140,7 +140,7 @@ export function OwnerAuthForm() {
             required
             minLength={8}
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            placeholder="Minimum 8 characters"
+            placeholder={t.auth.passwordPlaceholder}
             className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3.5 py-2.5 text-sm text-[#2D3136] outline-none transition focus:border-[#3B6E6C] focus:bg-white"
           />
         </div>
@@ -151,10 +151,10 @@ export function OwnerAuthForm() {
           className="mt-2 w-full rounded-lg bg-[#3B6E6C] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
         >
           {isPending
-            ? 'Please wait...'
+            ? t.common.pleaseWait
             : mode === 'signin'
-              ? 'Sign In'
-              : 'Create Owner Account'}
+              ? t.common.signIn
+              : t.auth.createOwnerButton}
         </button>
       </form>
     </div>

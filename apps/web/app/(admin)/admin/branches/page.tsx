@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
 import {
   BranchCard,
@@ -8,7 +9,10 @@ import {
 } from './branch-forms';
 
 export default async function BranchesPage() {
-  const authUser = await resolveAuthenticatedUser();
+  const [authUser, { t }] = await Promise.all([
+    resolveAuthenticatedUser(),
+    getServerI18n(),
+  ]);
   if (!authUser) {
     redirect('/admin/login');
   }
@@ -33,7 +37,7 @@ export default async function BranchesPage() {
     container.org.listBranches(ctx),
   ]);
 
-  const orgName = orgResult.isOk() ? orgResult.value.name : 'Your Organization';
+  const orgName = orgResult.isOk() ? orgResult.value.name : t.common.appName;
   const branches = branchesResult.isOk() ? branchesResult.value : [];
 
   return (
@@ -44,14 +48,12 @@ export default async function BranchesPage() {
             {orgName}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-            Branch Management
+            {t.branches.title}
           </h1>
-          <p className="mt-1 text-sm text-[#646B73]">
-            Set store GPS coordinates, geofence check-in radius, and print branch QR sheets.
-          </p>
+          <p className="mt-1 text-sm text-[#646B73]">{t.branches.subtitle}</p>
         </div>
         <span className="rounded-full border border-[#E6E5E0] bg-white px-3 py-1 text-xs font-medium text-[#646B73]">
-          {branches.length} {branches.length === 1 ? 'branch' : 'branches'}
+          {branches.length} {t.nav.branches}
         </span>
       </div>
 
@@ -60,10 +62,7 @@ export default async function BranchesPage() {
       <section className="space-y-3">
         {branches.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#DCDCD5] bg-white/70 p-10 text-center">
-            <p className="text-sm font-medium text-[#2D3136]">No branches yet</p>
-            <p className="mt-1 text-xs text-[#646B73]">
-              Add your first laundromat branch above to generate its check-in QR code.
-            </p>
+            <p className="text-sm font-medium text-[#2D3136]">{t.branches.noBranchesYet}</p>
           </div>
         ) : (
           branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)

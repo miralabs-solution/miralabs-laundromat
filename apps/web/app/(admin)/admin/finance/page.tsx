@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { formatSatangToThb as formatThb } from '@/lib/money';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import { QuickAddTransactionForm } from './finance-forms';
@@ -22,8 +23,11 @@ export default async function AdminFinancePage({
 }: {
   searchParams: Promise<{ branchId?: string; month?: string }>;
 }) {
-  const ctx = await requireTenantContextOrRedirect();
-  const { branchId, month: monthParam } = await searchParams;
+  const [ctx, { branchId, month: monthParam }, { t }] = await Promise.all([
+    requireTenantContextOrRedirect(),
+    searchParams,
+    getServerI18n(),
+  ]);
   const { year, month, ym } = parseMonthParam(monthParam);
 
   const [branchesResult, ticketsResult, summaryResult, txResult] = await Promise.all([
@@ -72,14 +76,12 @@ export default async function AdminFinancePage({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-            Basic Finance
+            {t.nav.finance}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-            Coin Runs &amp; Monthly Ledger
+            {t.finance.title}
           </h1>
-          <p className="mt-1 text-sm text-[#646B73]">
-            Track branch coin collections, QR income, utilities, supplies, and repairs.
-          </p>
+          <p className="mt-1 text-sm text-[#646B73]">{t.finance.subtitle}</p>
         </div>
 
         <form method="GET" className="flex items-center gap-2">
@@ -94,7 +96,7 @@ export default async function AdminFinancePage({
             type="submit"
             className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#2D3136] hover:bg-[#F2F2EE]"
           >
-            View Month
+            {t.common.view}
           </button>
         </form>
       </div>
@@ -102,19 +104,25 @@ export default async function AdminFinancePage({
       {/* Monthly Summary Cards */}
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">Total Income ({ym})</p>
+          <p className="text-xs font-medium text-[#646B73]">
+            {t.finance.totalIncome} ({ym})
+          </p>
           <p className="mt-2 text-2xl font-semibold text-[#2D5A52]">
             {formatThb(summary.totalIncomeSatang)}
           </p>
         </div>
         <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">Total Expense ({ym})</p>
+          <p className="text-xs font-medium text-[#646B73]">
+            {t.finance.totalExpense} ({ym})
+          </p>
           <p className="mt-2 text-2xl font-semibold text-[#8F3B3B]">
             {formatThb(summary.totalExpenseSatang)}
           </p>
         </div>
         <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-medium text-[#646B73]">Net Balance ({ym})</p>
+          <p className="text-xs font-medium text-[#646B73]">
+            {t.finance.netBalance} ({ym})
+          </p>
           <p
             className={`mt-2 text-2xl font-semibold ${
               summary.netBalanceSatang >= 0 ? 'text-[#2D3136]' : 'text-[#8F3B3B]'
@@ -136,7 +144,7 @@ export default async function AdminFinancePage({
                   : 'border border-[#E6E5E0] bg-white text-[#646B73]'
               }`}
             >
-              All Branches
+              {t.common.allBranches}
             </Link>
             {branches.map((b) => (
               <Link
@@ -163,63 +171,69 @@ export default async function AdminFinancePage({
 
       {/* Monthly Ledger */}
       <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">Ledger ({ym})</h2>
+        <h2 className="text-base font-semibold text-[#2D3136]">
+          {t.finance.ledgerTitle} ({ym})
+        </h2>
         {ledger.length === 0 ? (
-          <p className="mt-4 text-sm text-[#646B73]">
-            No transactions recorded for this period.
-          </p>
+          <p className="mt-4 text-sm text-[#646B73]">{t.finance.noTransactions}</p>
         ) : (
           <div className="mt-4 divide-y divide-[#EFEFEA]">
-            {ledger.map((tx) => (
-              <div
-                key={tx.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
+            {ledger.map((tx) => {
+              const catLabel =
+                t.finance.categories[
+                  tx.category as keyof typeof t.finance.categories
+                ] ?? tx.category.replace('_', ' ');
+              return (
+                <div
+                  key={tx.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          tx.type === 'income'
+                            ? 'bg-[#E9F3F0] text-[#2D5A52]'
+                            : 'bg-[#FBEAE5] text-[#9A4028]'
+                        }`}
+                      >
+                        {tx.type === 'income' ? t.finance.income : t.finance.expense}
+                      </span>
+                      <span className="text-sm font-medium text-[#2D3136]">
+                        {catLabel}
+                      </span>
+                      <span className="text-xs text-[#646B73]">• {tx.branchName}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#646B73]">
+                      {tx.occurredAt.toISOString().slice(0, 10)} •{' '}
+                      {tx.paymentMethod.replace('_', ' ')}
+                      {tx.note ? ` • ${tx.note}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    {tx.receiptUrl && (
+                      <a
+                        href={tx.receiptUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-medium text-[#3B6E6C] hover:underline"
+                      >
+                        {t.docs.openFile}
+                      </a>
+                    )}
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                        tx.type === 'income'
-                          ? 'bg-[#E9F3F0] text-[#2D5A52]'
-                          : 'bg-[#FBEAE5] text-[#9A4028]'
+                      className={`font-mono text-sm font-semibold ${
+                        tx.type === 'income' ? 'text-[#2D5A52]' : 'text-[#8F3B3B]'
                       }`}
                     >
-                      {tx.type}
+                      {tx.type === 'income' ? '+' : '-'}
+                      {formatThb(tx.amountSatang)}
                     </span>
-                    <span className="text-sm font-medium capitalize text-[#2D3136]">
-                      {tx.category.replace('_', ' ')}
-                    </span>
-                    <span className="text-xs text-[#646B73]">• {tx.branchName}</span>
                   </div>
-                  <p className="mt-1 text-xs text-[#646B73]">
-                    {tx.occurredAt.toISOString().slice(0, 10)} •{' '}
-                    {tx.paymentMethod.replace('_', ' ')}
-                    {tx.note ? ` • ${tx.note}` : ''}
-                  </p>
                 </div>
-
-                <div className="flex items-center gap-4">
-                  {tx.receiptUrl && (
-                    <a
-                      href={tx.receiptUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-medium text-[#3B6E6C] hover:underline"
-                    >
-                      View Receipt
-                    </a>
-                  )}
-                  <span
-                    className={`font-mono text-sm font-semibold ${
-                      tx.type === 'income' ? 'text-[#2D5A52]' : 'text-[#8F3B3B]'
-                    }`}
-                  >
-                    {tx.type === 'income' ? '+' : '-'}
-                    {formatThb(tx.amountSatang)}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

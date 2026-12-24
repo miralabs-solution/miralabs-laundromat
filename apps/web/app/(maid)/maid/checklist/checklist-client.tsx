@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupplyLevel } from '@laundro/mod-ops';
 import { createWebDeviceAdapter } from '@/lib/device-web';
+import { useI18n } from '@/lib/i18n/client';
 import { submitShiftReportAction } from '../actions';
 
 export interface ChecklistTemplateView {
@@ -29,12 +30,6 @@ interface ChecklistDraftState {
   notes: string;
   checkOutPhotoKey: string | null;
 }
-
-const SUPPLY_OPTIONS: Array<{ value: SupplyLevel; label: string }> = [
-  { value: 'normal', label: 'Normal' },
-  { value: 'low', label: 'Low' },
-  { value: 'empty', label: 'Empty' },
-];
 
 async function uploadPhotoBlob(blob: Blob, branchId: string): Promise<string> {
   const form = new FormData();
@@ -61,8 +56,16 @@ export function ShiftChecklistClient({
   templates: ChecklistTemplateView[];
 }) {
   const router = useRouter();
+  const { locale, t } = useI18n();
+  const isTh = locale === 'th';
   const device = useMemo(() => createWebDeviceAdapter(), []);
   const draftStorageKey = `laundro_shift_draft_${attendanceLogId}`;
+
+  const supplyOptions: Array<{ value: SupplyLevel; label: string }> = [
+    { value: 'normal', label: isTh ? 'ปกติ' : 'Normal' },
+    { value: 'low', label: isTh ? 'ใกล้หมด' : 'Low' },
+    { value: 'empty', label: isTh ? 'หมด' : 'Empty' },
+  ];
 
   const [items, setItems] = useState<Record<string, ItemDraft>>(() => {
     const initial: Record<string, ItemDraft> = {};
@@ -146,7 +149,7 @@ export function ShiftChecklistClient({
 
   const handleItemPhoto = async (templateId: string) => {
     setError(null);
-    setBusyLabel('Uploading item photo...');
+    setBusyLabel(isTh ? 'กำลังอัปโหลดรูป...' : 'Uploading item photo...');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       const fileKey = await uploadPhotoBlob(captured.blob, branchId);
@@ -163,7 +166,13 @@ export function ShiftChecklistClient({
         };
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload item photo.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'อัปโหลดรูปไม่สำเร็จ'
+            : 'Failed to upload item photo.'
+      );
     } finally {
       setBusyLabel(null);
     }
@@ -171,14 +180,20 @@ export function ShiftChecklistClient({
 
   const handleCheckOutPhoto = async () => {
     setError(null);
-    setBusyLabel('Uploading checkout photo...');
+    setBusyLabel(isTh ? 'กำลังอัปโหลดรูปสรุปปิดกะ...' : 'Uploading checkout photo...');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       setCheckOutPreview(captured.previewUrl);
       const fileKey = await uploadPhotoBlob(captured.blob, branchId);
       setCheckOutPhotoKey(fileKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload checkout photo.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'อัปโหลดรูปไม่สำเร็จ'
+            : 'Failed to upload checkout photo.'
+      );
     } finally {
       setBusyLabel(null);
     }
@@ -186,7 +201,7 @@ export function ShiftChecklistClient({
 
   const handleSubmit = async () => {
     setError(null);
-    setBusyLabel('Submitting shift report...');
+    setBusyLabel(t.maid.submitting);
     try {
       const result = await submitShiftReportAction({
         attendanceLogId,
@@ -231,13 +246,15 @@ export function ShiftChecklistClient({
           <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
             {branchName}
           </p>
-          <h1 className="mt-0.5 text-xl font-semibold text-[#2D3136]">Shift Checklist</h1>
+          <h1 className="mt-0.5 text-xl font-semibold text-[#2D3136]">
+            {t.maid.checklistTitle}
+          </h1>
         </div>
         <Link
           href="/maid"
           className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#646B73]"
         >
-          Back
+          {t.common.back}
         </Link>
       </div>
 
@@ -251,8 +268,7 @@ export function ShiftChecklistClient({
       <section className="space-y-3">
         {templates.length === 0 ? (
           <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 text-sm text-[#646B73]">
-            No checklist items configured for this branch. You can still record meters and
-            submit check-out below.
+            {t.checklists.noItems}
           </div>
         ) : (
           templates.map((tpl) => {
@@ -284,7 +300,7 @@ export function ShiftChecklistClient({
                     <p className="text-sm font-medium text-[#2D3136]">{tpl.title}</p>
                     {tpl.requiresPhoto && (
                       <p className="mt-0.5 text-[11px] text-[#8C6126]">
-                        Photo proof required
+                        {t.checklists.photoRequiredBadge}
                       </p>
                     )}
                   </div>
@@ -297,11 +313,17 @@ export function ShiftChecklistClient({
                     onClick={() => handleItemPhoto(tpl.id)}
                     className="min-h-[40px] rounded-xl border border-[#DCDCD5] bg-white px-3.5 text-xs font-medium text-[#2D3136] active:scale-[0.99] disabled:opacity-60"
                   >
-                    {draft.photoKey ? 'Retake Photo ✓' : 'Add Photo'}
+                    {draft.photoKey
+                      ? isTh
+                        ? 'ถ่ายรูปใหม่ ✓'
+                        : 'Retake Photo ✓'
+                      : isTh
+                        ? 'ถ่ายรูปยืนยัน'
+                        : 'Add Photo'}
                   </button>
                   {draft.photoKey && (
                     <span className="text-[11px] font-medium text-[#2D5A52]">
-                      Uploaded
+                      {isTh ? 'อัปโหลดแล้ว' : 'Uploaded'}
                     </span>
                   )}
                 </div>
@@ -323,12 +345,12 @@ export function ShiftChecklistClient({
 
       {/* Meters & Supply Levels */}
       <section className="space-y-4 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-        <h2 className="text-sm font-semibold text-[#2D3136]">Meters &amp; Supplies</h2>
+        <h2 className="text-sm font-semibold text-[#2D3136]">{t.maid.metersTitle}</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="water-meter" className="block text-xs font-medium text-[#646B73]">
-              Water Meter
+              {t.maid.waterMeter}
             </label>
             <input
               id="water-meter"
@@ -346,7 +368,7 @@ export function ShiftChecklistClient({
               htmlFor="electric-meter"
               className="block text-xs font-medium text-[#646B73]"
             >
-              Electric Meter
+              {t.maid.electricMeter}
             </label>
             <input
               id="electric-meter"
@@ -362,9 +384,9 @@ export function ShiftChecklistClient({
         </div>
 
         <div>
-          <span className="block text-xs font-medium text-[#646B73]">LPG Gas Level</span>
+          <span className="block text-xs font-medium text-[#646B73]">{t.maid.gasLevel}</span>
           <div className="mt-1.5 grid grid-cols-3 gap-2">
-            {SUPPLY_OPTIONS.map((opt) => (
+            {supplyOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -382,9 +404,11 @@ export function ShiftChecklistClient({
         </div>
 
         <div>
-          <span className="block text-xs font-medium text-[#646B73]">Detergent Level</span>
+          <span className="block text-xs font-medium text-[#646B73]">
+            {t.maid.detergentLevel}
+          </span>
           <div className="mt-1.5 grid grid-cols-3 gap-2">
-            {SUPPLY_OPTIONS.map((opt) => (
+            {supplyOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -403,14 +427,16 @@ export function ShiftChecklistClient({
 
         <div>
           <label htmlFor="shift-notes" className="block text-xs font-medium text-[#646B73]">
-            Notes (Optional)
+            {t.common.notes} ({t.common.optional})
           </label>
           <textarea
             id="shift-notes"
             rows={2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Any issues or observations..."
+            placeholder={
+              isTh ? 'ปัญหาหรือข้อสังเกตเพิ่มเติม...' : 'Any issues or observations...'
+            }
             className="mt-1 w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] p-3 text-sm"
           />
         </div>
@@ -423,8 +449,12 @@ export function ShiftChecklistClient({
             className="min-h-[48px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-4 text-xs font-medium text-[#2D3136]"
           >
             {checkOutPhotoKey
-              ? 'Retake Checkout Summary Photo ✓'
-              : 'Take Checkout Summary Photo (Optional)'}
+              ? isTh
+                ? 'ถ่ายรูปสภาพร้านปิดกะใหม่ ✓'
+                : 'Retake Checkout Summary Photo ✓'
+              : isTh
+                ? 'ถ่ายรูปสภาพร้านปิดกะ (ไม่บังคับ)'
+                : 'Take Checkout Summary Photo (Optional)'}
           </button>
           {checkOutPreview && (
             <img
@@ -442,7 +472,7 @@ export function ShiftChecklistClient({
         onClick={handleSubmit}
         className="min-h-[58px] w-full rounded-2xl bg-[#3B6E6C] px-5 text-base font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-[#315C5A] disabled:opacity-60"
       >
-        {busyLabel ?? 'Submit Shift Report & Check Out'}
+        {busyLabel ?? t.maid.submitReport}
       </button>
     </div>
   );

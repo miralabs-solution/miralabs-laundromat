@@ -1,11 +1,13 @@
 'use client';
 
 import { useActionState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 import { loginMaidByPinAction, type MaidActionState } from '../actions';
 
 const INITIAL_STATE: MaidActionState = {};
 
 export function MaidPinLoginForm() {
+  const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(
     loginMaidByPinAction,
     INITIAL_STATE
@@ -14,14 +16,12 @@ export function MaidPinLoginForm() {
   return (
     <div className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
       <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-        Staff Sign In
+        {t.auth.maidLoginEyebrow}
       </p>
       <h1 className="mt-1 text-xl font-semibold text-[#2D3136]">
-        Sign in with Phone &amp; PIN
+        {t.auth.maidLoginTitle}
       </h1>
-      <p className="mt-1 text-sm text-[#646B73]">
-        Use the phone number and PIN you set when joining your branch.
-      </p>
+      <p className="mt-1 text-sm text-[#646B73]">{t.auth.maidLoginSubtitle}</p>
 
       {state.error && (
         <div className="mt-4 rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-3 text-sm text-[#8F3B3B]">
@@ -32,7 +32,7 @@ export function MaidPinLoginForm() {
       <form action={dispatch} className="mt-6 space-y-4">
         <div>
           <label htmlFor="maid-phone" className="block text-xs font-medium text-[#646B73]">
-            Phone Number
+            {t.auth.phone}
           </label>
           <input
             id="maid-phone"
@@ -47,7 +47,7 @@ export function MaidPinLoginForm() {
 
         <div>
           <label htmlFor="maid-pin" className="block text-xs font-medium text-[#646B73]">
-            4–6 Digit PIN
+            {t.auth.pin}
           </label>
           <input
             id="maid-pin"
@@ -68,7 +68,7 @@ export function MaidPinLoginForm() {
           disabled={isPending}
           className="mt-2 min-h-[52px] w-full rounded-xl bg-[#3B6E6C] px-5 text-base font-semibold text-white transition active:scale-[0.99] hover:bg-[#315C5A] disabled:opacity-60"
         >
-          {isPending ? 'Signing in...' : 'Sign In'}
+          {isPending ? t.common.pleaseWait : t.auth.maidSignInButton}
         </button>
       </form>
     </div>

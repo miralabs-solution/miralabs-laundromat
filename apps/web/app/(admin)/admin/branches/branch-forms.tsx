@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import type { Branch } from '@laundro/mod-org';
+import { useI18n } from '@/lib/i18n/client';
 import {
   createBranchAction,
   createOrganizationAction,
@@ -20,6 +21,7 @@ export function CreateOrganizationForm({
   defaultDisplayName?: string;
   defaultPhone?: string;
 }) {
+  const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(
     createOrganizationAction,
     INITIAL_STATE
@@ -28,14 +30,12 @@ export function CreateOrganizationForm({
   return (
     <div className="mx-auto max-w-lg rounded-2xl border border-[#E6E5E0] bg-white p-8 shadow-xs">
       <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-        First-Time Setup
+        {t.common.ownerConsole}
       </p>
       <h1 className="mt-1 text-xl font-semibold text-[#2D3136]">
-        Create your laundromat organization
+        {t.branches.orgSetupTitle}
       </h1>
-      <p className="mt-1 text-sm text-[#646B73]">
-        Your organization isolates all branches, machines, and operational records.
-      </p>
+      <p className="mt-1 text-sm text-[#646B73]">{t.branches.orgSetupSubtitle}</p>
 
       {state.error && (
         <div className="mt-4 rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-3 text-sm text-[#8F3B3B]">
@@ -46,14 +46,14 @@ export function CreateOrganizationForm({
       <form action={dispatch} className="mt-6 space-y-4">
         <div>
           <label htmlFor="org-name" className="block text-xs font-medium text-[#646B73]">
-            Organization / Brand Name
+            {t.branches.orgNameLabel}
           </label>
           <input
             id="org-name"
             name="name"
             type="text"
             required
-            placeholder="MiraWash Laundromat"
+            placeholder={t.branches.orgNamePlaceholder}
             className="mt-1.5 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3.5 py-2.5 text-sm text-[#2D3136] outline-none focus:border-[#3B6E6C] focus:bg-white"
           />
         </div>
@@ -64,7 +64,7 @@ export function CreateOrganizationForm({
               htmlFor="owner-name"
               className="block text-xs font-medium text-[#646B73]"
             >
-              Owner Display Name
+              {t.auth.fullName}
             </label>
             <input
               id="owner-name"
@@ -81,7 +81,7 @@ export function CreateOrganizationForm({
               htmlFor="owner-phone"
               className="block text-xs font-medium text-[#646B73]"
             >
-              Owner Phone
+              {t.auth.phone}
             </label>
             <input
               id="owner-phone"
@@ -100,7 +100,7 @@ export function CreateOrganizationForm({
           disabled={isPending}
           className="w-full rounded-lg bg-[#3B6E6C] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
         >
-          {isPending ? 'Creating organization...' : 'Create Organization'}
+          {isPending ? t.common.saving : t.branches.createOrgButton}
         </button>
       </form>
     </div>
@@ -108,15 +108,13 @@ export function CreateOrganizationForm({
 }
 
 export function CreateBranchForm() {
+  const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(createBranchAction, INITIAL_STATE);
 
   return (
     <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-      <h2 className="text-base font-semibold text-[#2D3136]">Add New Branch</h2>
-      <p className="mt-0.5 text-xs text-[#646B73]">
-        Configure geofence GPS coordinates and check-in radius (minimum 10m). A unique
-        check-in QR token is generated automatically.
-      </p>
+      <h2 className="text-base font-semibold text-[#2D3136]">{t.branches.addBranchTitle}</h2>
+      <p className="mt-0.5 text-xs text-[#646B73]">{t.branches.subtitle}</p>
 
       {state.error && (
         <div className="mt-4 rounded-xl border border-[#E8C5C5] bg-[#FDF6F6] px-4 py-2.5 text-sm text-[#8F3B3B]">
@@ -132,7 +130,7 @@ export function CreateBranchForm() {
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label htmlFor="branch-name" className="block text-xs font-medium text-[#646B73]">
-            Branch Name *
+            {t.branches.branchName} *
           </label>
           <input
             id="branch-name"
@@ -149,7 +147,7 @@ export function CreateBranchForm() {
             htmlFor="branch-address"
             className="block text-xs font-medium text-[#646B73]"
           >
-            Address
+            {t.branches.address}
           </label>
           <input
             id="branch-address"
@@ -162,7 +160,7 @@ export function CreateBranchForm() {
 
         <div>
           <label htmlFor="branch-lat" className="block text-xs font-medium text-[#646B73]">
-            Latitude (GPS) *
+            {t.branches.latitude} *
           </label>
           <input
             id="branch-lat"
@@ -179,7 +177,7 @@ export function CreateBranchForm() {
 
         <div>
           <label htmlFor="branch-lng" className="block text-xs font-medium text-[#646B73]">
-            Longitude (GPS) *
+            {t.branches.longitude} *
           </label>
           <input
             id="branch-lng"
@@ -199,7 +197,7 @@ export function CreateBranchForm() {
             htmlFor="branch-radius"
             className="block text-xs font-medium text-[#646B73]"
           >
-            Check-in Radius (m) *
+            {t.branches.radiusMeters} *
           </label>
           <input
             id="branch-radius"
@@ -218,7 +216,7 @@ export function CreateBranchForm() {
             htmlFor="branch-telegram"
             className="block text-xs font-medium text-[#646B73]"
           >
-            Telegram Chat ID (Optional)
+            {t.branches.telegramChatId}
           </label>
           <input
             id="branch-telegram"
@@ -235,7 +233,7 @@ export function CreateBranchForm() {
             disabled={isPending}
             className="w-full rounded-lg bg-[#3B6E6C] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
           >
-            {isPending ? 'Saving...' : 'Add Branch'}
+            {isPending ? t.common.saving : t.branches.addBranchButton}
           </button>
         </div>
       </form>
@@ -244,8 +242,12 @@ export function CreateBranchForm() {
 }
 
 export function BranchCard({ branch }: { branch: Branch }) {
+  const { locale, t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [state, dispatch, isPending] = useActionState(updateBranchAction, INITIAL_STATE);
+
+  const activeLabel = locale === 'th' ? 'เปิดใช้งาน' : 'Active';
+  const inactiveLabel = locale === 'th' ? 'ปิดชั่วคราว' : 'Inactive';
 
   return (
     <article className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
@@ -260,7 +262,7 @@ export function BranchCard({ branch }: { branch: Branch }) {
                   : 'bg-[#F0EFEA] text-[#646B73]'
               }`}
             >
-              {branch.isActive ? 'Active' : 'Inactive'}
+              {branch.isActive ? activeLabel : inactiveLabel}
             </span>
           </div>
           {branch.address && (
@@ -268,10 +270,16 @@ export function BranchCard({ branch }: { branch: Branch }) {
           )}
           <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#646B73]">
             <span>
-              GPS: <strong className="font-medium text-[#2D3136]">{branch.lat}, {branch.lng}</strong>
+              GPS:{' '}
+              <strong className="font-medium text-[#2D3136]">
+                {branch.lat}, {branch.lng}
+              </strong>
             </span>
             <span>
-              Radius: <strong className="font-medium text-[#2D3136]">{branch.checkinRadiusMeters} m</strong>
+              {t.branches.radiusMeters}:{' '}
+              <strong className="font-medium text-[#2D3136]">
+                {branch.checkinRadiusMeters} m
+              </strong>
             </span>
             <span>
               QR Token:{' '}
@@ -281,7 +289,10 @@ export function BranchCard({ branch }: { branch: Branch }) {
             </span>
             {branch.telegramChatId && (
               <span>
-                Telegram: <strong className="font-medium text-[#2D3136]">{branch.telegramChatId}</strong>
+                Telegram:{' '}
+                <strong className="font-medium text-[#2D3136]">
+                  {branch.telegramChatId}
+                </strong>
               </span>
             )}
           </div>
@@ -292,20 +303,20 @@ export function BranchCard({ branch }: { branch: Branch }) {
             href={`/admin/assets?branchId=${branch.id}`}
             className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] transition hover:bg-[#F2F2EE]"
           >
-            Assets
+            {t.branches.viewAssets}
           </Link>
           <Link
             href={`/admin/branches/${branch.id}/qr-print`}
             className="rounded-lg bg-[#3B6E6C] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#315C5A]"
           >
-            Print QR Sheet
+            {t.branches.printQrSheet}
           </Link>
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
             className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#646B73] transition hover:text-[#2D3136]"
           >
-            {editing ? 'Close' : 'Edit'}
+            {editing ? t.common.cancel : t.common.edit}
           </button>
         </div>
       </div>
@@ -327,7 +338,9 @@ export function BranchCard({ branch }: { branch: Branch }) {
             <input type="hidden" name="branchId" value={branch.id} />
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Name</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.branches.branchName}
+              </label>
               <input
                 name="name"
                 type="text"
@@ -338,7 +351,9 @@ export function BranchCard({ branch }: { branch: Branch }) {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#646B73]">Address</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.branches.address}
+              </label>
               <input
                 name="address"
                 type="text"
@@ -348,7 +363,9 @@ export function BranchCard({ branch }: { branch: Branch }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Latitude</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.branches.latitude}
+              </label>
               <input
                 name="lat"
                 type="number"
@@ -360,7 +377,9 @@ export function BranchCard({ branch }: { branch: Branch }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Longitude</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.branches.longitude}
+              </label>
               <input
                 name="lng"
                 type="number"
@@ -373,7 +392,7 @@ export function BranchCard({ branch }: { branch: Branch }) {
 
             <div>
               <label className="block text-xs font-medium text-[#646B73]">
-                Check-in Radius (m)
+                {t.branches.radiusMeters}
               </label>
               <input
                 name="checkinRadiusMeters"
@@ -388,7 +407,7 @@ export function BranchCard({ branch }: { branch: Branch }) {
 
             <div>
               <label className="block text-xs font-medium text-[#646B73]">
-                Telegram Chat ID
+                {t.branches.telegramChatId}
               </label>
               <input
                 name="telegramChatId"
@@ -399,14 +418,16 @@ export function BranchCard({ branch }: { branch: Branch }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#646B73]">Status</label>
+              <label className="block text-xs font-medium text-[#646B73]">
+                {t.common.status}
+              </label>
               <select
                 name="isActive"
                 defaultValue={branch.isActive ? 'true' : 'false'}
                 className="mt-1 w-full rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-1.5 text-sm"
               >
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
+                <option value="true">{activeLabel}</option>
+                <option value="false">{inactiveLabel}</option>
               </select>
             </div>
 
@@ -416,7 +437,7 @@ export function BranchCard({ branch }: { branch: Branch }) {
                 disabled={isPending}
                 className="rounded-lg bg-[#3B6E6C] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
               >
-                {isPending ? 'Saving...' : 'Save Changes'}
+                {isPending ? t.common.saving : t.branches.saveChanges}
               </button>
             </div>
           </form>
@@ -427,7 +448,7 @@ export function BranchCard({ branch }: { branch: Branch }) {
               type="submit"
               className="text-xs font-medium text-[#646B73] underline underline-offset-2 transition hover:text-[#2D3136]"
             >
-              Regenerate Check-in QR Token
+              {t.branches.regenerateQr}
             </button>
           </form>
         </div>

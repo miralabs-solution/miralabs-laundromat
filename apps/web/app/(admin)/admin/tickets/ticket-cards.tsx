@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react';
 import type { TicketSeverity, TicketStatus } from '@laundro/mod-asset';
+import { useI18n } from '@/lib/i18n/client';
+import { formatSatangToThb } from '@/lib/money';
 import {
   resolveTicketAction,
   updateTicketStatusAction,
@@ -40,8 +42,6 @@ const STATUS_BADGE: Record<TicketStatus, string> = {
   closed: 'bg-[#F0EFEA] text-[#646B73]',
 };
 
-import { formatSatangToThb } from '@/lib/money';
-
 export function AdminTicketCard({
   ticket,
   highlighted,
@@ -49,6 +49,7 @@ export function AdminTicketCard({
   ticket: AdminTicketView;
   highlighted?: boolean;
 }) {
+  const { locale, t } = useI18n();
   const [statusState, statusDispatch, statusPending] = useActionState(
     updateTicketStatusAction,
     INITIAL_STATE
@@ -60,6 +61,13 @@ export function AdminTicketCard({
 
   const feedbackError = statusState.error ?? resolveState.error;
   const feedbackSuccess = statusState.success ?? resolveState.success;
+  const dateLocale = locale === 'th' ? 'th-TH' : 'en-US';
+  const statusLabels: Record<TicketStatus, string> = {
+    open: t.tickets.filters.open,
+    in_progress: t.tickets.filters.in_progress,
+    resolved: t.tickets.filters.resolved,
+    closed: locale === 'th' ? 'ปิดงานแล้ว' : 'Closed',
+  };
 
   return (
     <article
@@ -73,17 +81,17 @@ export function AdminTicketCard({
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${SEVERITY_BADGE[ticket.severity]}`}
             >
-              {ticket.severity}
+              {t.tickets.severities[ticket.severity]}
             </span>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${STATUS_BADGE[ticket.status]}`}
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[ticket.status]}`}
             >
-              {ticket.status.replace('_', ' ')}
+              {statusLabels[ticket.status]}
             </span>
             <span className="rounded bg-[#F2F2EE] px-2 py-0.5 text-xs font-medium text-[#2D3136]">
               {ticket.assetCode
                 ? `${ticket.assetCode}${ticket.assetName ? ` — ${ticket.assetName}` : ''}`
-                : 'General Shop Issue'}
+                : t.tickets.generalIssue}
             </span>
           </div>
 
@@ -91,18 +99,21 @@ export function AdminTicketCard({
           <p className="mt-1 text-sm text-[#4F565E]">{ticket.description}</p>
 
           <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#646B73]">
-            <span>Branch: {ticket.branchName}</span>
-            <span>Reported by: {ticket.reporterName}</span>
             <span>
-              Created:{' '}
-              {new Date(ticket.createdAtIso).toLocaleString([], {
+              {t.common.branch}: {ticket.branchName}
+            </span>
+            <span>
+              {t.tickets.reportedBy}: {ticket.reporterName}
+            </span>
+            <span>
+              {new Date(ticket.createdAtIso).toLocaleString(dateLocale, {
                 dateStyle: 'medium',
                 timeStyle: 'short',
               })}
             </span>
             {ticket.repairCostSatang > 0 && (
               <span className="font-medium text-[#2D3136]">
-                Repair Cost: {formatSatangToThb(ticket.repairCostSatang)}
+                {t.tickets.repairCost}: {formatSatangToThb(ticket.repairCostSatang)}
               </span>
             )}
           </div>
@@ -144,16 +155,18 @@ export function AdminTicketCard({
         <form action={statusDispatch} className="flex items-end gap-2">
           <input type="hidden" name="ticketId" value={ticket.id} />
           <div>
-            <label className="block text-[11px] font-medium text-[#646B73]">Status</label>
+            <label className="block text-[11px] font-medium text-[#646B73]">
+              {t.common.status}
+            </label>
             <select
               name="status"
               defaultValue={ticket.status}
               className="mt-1 rounded-lg border border-[#DCDCD5] bg-[#FAFAF8] px-3 py-1.5 text-xs text-[#2D3136]"
             >
-              <option value="open">Open</option>
-              <option value="in_progress">In Progress</option>
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
+              <option value="open">{statusLabels.open}</option>
+              <option value="in_progress">{statusLabels.in_progress}</option>
+              <option value="resolved">{statusLabels.resolved}</option>
+              <option value="closed">{statusLabels.closed}</option>
             </select>
           </div>
           <button
@@ -161,7 +174,7 @@ export function AdminTicketCard({
             disabled={statusPending}
             className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] transition hover:bg-[#F2F2EE] disabled:opacity-60"
           >
-            {statusPending ? 'Saving...' : 'Update Status'}
+            {statusPending ? t.common.saving : t.common.save}
           </button>
         </form>
 
@@ -169,7 +182,7 @@ export function AdminTicketCard({
           <input type="hidden" name="ticketId" value={ticket.id} />
           <div>
             <label className="block text-[11px] font-medium text-[#646B73]">
-              Repair Cost (THB)
+              {t.tickets.repairCost}
             </label>
             <input
               name="repairCostThb"
@@ -185,7 +198,7 @@ export function AdminTicketCard({
             disabled={resolvePending}
             className="rounded-lg bg-[#3B6E6C] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#315C5A] disabled:opacity-60"
           >
-            {resolvePending ? 'Resolving...' : 'Resolve & Save Cost'}
+            {resolvePending ? t.common.saving : t.tickets.resolveTicket}
           </button>
         </form>
       </div>

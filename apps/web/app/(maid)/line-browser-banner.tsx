@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 
 export function LineBrowserBanner() {
+  const { t } = useI18n();
   const [isLineBrowser, setIsLineBrowser] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -20,9 +22,8 @@ export function LineBrowserBanner() {
     <div className="border-b border-[#E9D9B8] bg-[#FBF6EA] px-4 py-2.5 text-xs text-[#6F5322]">
       <div className="mx-auto flex max-w-md items-start justify-between gap-3">
         <p className="leading-relaxed">
-          For camera &amp; GPS check-in, tap the menu and choose{' '}
-          <strong className="font-semibold">Open in Chrome / Safari</strong>, then{' '}
-          <strong className="font-semibold">Add to Home Screen</strong>.
+          <strong className="font-semibold">{t.maid.lineBannerTitle}: </strong>
+          {t.maid.lineBannerDesc}
         </p>
         <button
           type="button"

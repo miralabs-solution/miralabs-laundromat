@@ -1,19 +1,10 @@
 import Link from 'next/link';
 import type { DocumentType } from '@laundro/mod-docs';
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import { deleteDocumentAction } from '../actions';
 import { UploadDocumentForm } from './docs-forms';
-
-const DOC_TYPE_TABS: Array<{ value?: DocumentType; label: string }> = [
-  { value: undefined, label: 'All' },
-  { value: 'lease', label: 'Lease' },
-  { value: 'warranty', label: 'Warranty' },
-  { value: 'manual', label: 'Manual' },
-  { value: 'utility_bill', label: 'Utility Bill' },
-  { value: 'receipt', label: 'Receipt' },
-  { value: 'other', label: 'Other' },
-];
 
 const VALID_DOC_TYPES = new Set<DocumentType>([
   'warranty',
@@ -29,8 +20,22 @@ export default async function AdminDocumentsPage({
 }: {
   searchParams: Promise<{ docType?: string; assetId?: string }>;
 }) {
-  const ctx = await requireTenantContextOrRedirect();
-  const { docType, assetId } = await searchParams;
+  const [ctx, { docType, assetId }, { locale, t }] = await Promise.all([
+    requireTenantContextOrRedirect(),
+    searchParams,
+    getServerI18n(),
+  ]);
+
+  const docTypeTabs: Array<{ value?: DocumentType; label: string }> = [
+    { value: undefined, label: t.common.all },
+    { value: 'lease', label: t.docs.types.lease },
+    { value: 'warranty', label: t.docs.types.warranty },
+    { value: 'manual', label: t.docs.types.manual },
+    { value: 'utility_bill', label: t.docs.types.utility_bill },
+    { value: 'receipt', label: t.docs.types.receipt },
+    { value: 'other', label: t.docs.types.other },
+  ];
+
   const activeType =
     docType && VALID_DOC_TYPES.has(docType as DocumentType)
       ? (docType as DocumentType)
@@ -66,14 +71,12 @@ export default async function AdminDocumentsPage({
     <div className="space-y-6">
       <div>
         <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          Document Vault
+          {t.nav.documents}
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          Contracts, Warranties &amp; Manuals
+          {t.docs.title}
         </h1>
-        <p className="mt-1 text-sm text-[#646B73]">
-          Private tenant-isolated storage with expiry tracking and temporary signed URLs.
-        </p>
+        <p className="mt-1 text-sm text-[#646B73]">{t.docs.subtitle}</p>
       </div>
 
       {branches.length > 0 && (
@@ -82,14 +85,14 @@ export default async function AdminDocumentsPage({
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center gap-2">
-        {DOC_TYPE_TABS.map((tab) => {
+        {docTypeTabs.map((tab) => {
           const isCurrent = activeType === tab.value;
           const href = tab.value
             ? `/admin/documents?docType=${tab.value}`
             : '/admin/documents';
           return (
             <Link
-              key={tab.label}
+              key={tab.value ?? 'all'}
               href={href}
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 isCurrent
@@ -105,11 +108,9 @@ export default async function AdminDocumentsPage({
 
       {/* Document List */}
       <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">Stored Documents</h2>
+        <h2 className="text-base font-semibold text-[#2D3136]">{t.docs.title}</h2>
         {docs.length === 0 ? (
-          <p className="mt-4 text-sm text-[#646B73]">
-            No documents match the selected filter.
-          </p>
+          <p className="mt-4 text-sm text-[#646B73]">{t.docs.noDocs}</p>
         ) : (
           <div className="mt-4 divide-y divide-[#EFEFEA]">
             {docs.map((doc) => {
@@ -117,6 +118,9 @@ export default async function AdminDocumentsPage({
               const isExpired = expTime !== undefined && expTime < now;
               const isExpiringSoon =
                 expTime !== undefined && expTime >= now && expTime <= now + thirtyDaysMs;
+              const typeLabel =
+                t.docs.types[doc.docType as keyof typeof t.docs.types] ??
+                doc.docType.replace('_', ' ');
 
               return (
                 <div
@@ -125,18 +129,18 @@ export default async function AdminDocumentsPage({
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[#F2F2EE] px-2 py-0.5 text-[11px] font-medium capitalize text-[#2D3136]">
-                        {doc.docType.replace('_', ' ')}
+                      <span className="rounded bg-[#F2F2EE] px-2 py-0.5 text-[11px] font-medium text-[#2D3136]">
+                        {typeLabel}
                       </span>
                       <p className="text-sm font-semibold text-[#2D3136]">{doc.title}</p>
                       {isExpired && (
                         <span className="rounded-full bg-[#F9E1E1] px-2.5 py-0.5 text-[11px] font-medium text-[#8F2B2B]">
-                          Expired
+                          {t.dashboard.expired}
                         </span>
                       )}
                       {isExpiringSoon && (
                         <span className="rounded-full bg-[#FBF3E4] px-2.5 py-0.5 text-[11px] font-medium text-[#8C6126]">
-                          Expiring Soon
+                          {locale === 'th' ? 'ใกล้หมดอายุ' : 'Expiring Soon'}
                         </span>
                       )}
                     </div>
@@ -144,7 +148,7 @@ export default async function AdminDocumentsPage({
                       {doc.branchName}
                       {doc.assetCode ? ` • ${doc.assetCode} (${doc.assetName})` : ''}
                       {doc.expiresAt
-                        ? ` • Expires ${doc.expiresAt.toISOString().slice(0, 10)}`
+                        ? ` • ${t.dashboard.expiresOn} ${doc.expiresAt.toISOString().slice(0, 10)}`
                         : ''}
                     </p>
                   </div>
@@ -157,7 +161,7 @@ export default async function AdminDocumentsPage({
                         rel="noreferrer"
                         className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] hover:bg-[#F2F2EE]"
                       >
-                        View File
+                        {t.docs.openFile}
                       </a>
                     )}
                     <form action={deleteDocumentAction}>
@@ -166,7 +170,7 @@ export default async function AdminDocumentsPage({
                         type="submit"
                         className="text-xs font-medium text-[#9B4A4A] hover:underline"
                       >
-                        Delete
+                        {t.common.delete}
                       </button>
                     </form>
                   </div>

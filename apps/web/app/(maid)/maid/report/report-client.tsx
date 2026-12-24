@@ -5,23 +5,8 @@ import { useMemo, useState } from 'react';
 import { isAppError } from '@laundro/kernel';
 import type { AssetQrLookupResult, TicketSeverity } from '@laundro/mod-asset';
 import { createWebDeviceAdapter } from '@/lib/device-web';
+import { useI18n } from '@/lib/i18n/client';
 import { createTicketAction, lookupAssetByQrAction } from '../actions';
-
-const SYMPTOM_PRESETS = [
-  'Machine will not start',
-  'Water leak',
-  'Coin / bill jam',
-  'Not heating / not drying',
-  'Door stuck',
-  'Store cleanliness / utility issue',
-];
-
-const SEVERITY_OPTIONS: Array<{ value: TicketSeverity; label: string; style: string }> = [
-  { value: 'low', label: 'Low', style: 'border-[#DCDCD5] text-[#2D3136]' },
-  { value: 'medium', label: 'Medium', style: 'border-[#D9C7A3] text-[#7A5423]' },
-  { value: 'high', label: 'High', style: 'border-[#E2B5A8] text-[#8F3B3B]' },
-  { value: 'critical', label: 'Critical', style: 'border-[#C98A8A] text-[#7A2626]' },
-];
 
 function extractToken(raw: string): string {
   const trimmed = raw.trim();
@@ -56,7 +41,34 @@ export function ReportIssueClient({
   defaultBranchId?: string;
   initialAsset: AssetQrLookupResult | null;
 }) {
+  const { locale, t } = useI18n();
+  const isTh = locale === 'th';
   const device = useMemo(() => createWebDeviceAdapter(), []);
+
+  const symptomPresets = isTh
+    ? [
+        'เครื่องไม่ทำงาน / เปิดไม่ติด',
+        'น้ำรั่วซึม',
+        'เหรียญ / ธนบัตรติด',
+        'เครื่องอบไม่ร้อน',
+        'ประตูเครื่องติดเปิดไม่ออก',
+        'ปัญหาความสะอาด / ไฟฟ้า-ประปาร้าน',
+      ]
+    : [
+        'Machine will not start',
+        'Water leak',
+        'Coin / bill jam',
+        'Not heating / not drying',
+        'Door stuck',
+        'Store cleanliness / utility issue',
+      ];
+
+  const severityOptions: Array<{ value: TicketSeverity; label: string; style: string }> = [
+    { value: 'low', label: t.tickets.severities.low, style: 'border-[#DCDCD5] text-[#2D3136]' },
+    { value: 'medium', label: t.tickets.severities.medium, style: 'border-[#D9C7A3] text-[#7A5423]' },
+    { value: 'high', label: t.tickets.severities.high, style: 'border-[#E2B5A8] text-[#8F3B3B]' },
+    { value: 'critical', label: t.tickets.severities.critical, style: 'border-[#C98A8A] text-[#7A2626]' },
+  ];
 
   const [mode, setMode] = useState<'asset' | 'general'>(initialAsset ? 'asset' : 'asset');
   const [selectedAsset, setSelectedAsset] = useState<AssetQrLookupResult | null>(initialAsset);
@@ -73,19 +85,27 @@ export function ReportIssueClient({
 
   const handleScanMachineQr = async () => {
     setError(null);
-    setBusyLabel('Scanning Machine QR...');
+    setBusyLabel(isTh ? 'กำลังสแกน QR เครื่อง...' : 'Scanning Machine QR...');
     try {
       const scanned = await device.scanQrCode();
       const token = extractToken(scanned);
       const res = await lookupAssetByQrAction(token);
       if (res.error || !res.asset) {
-        setError(res.error ?? 'Machine QR not recognized.');
+        setError(
+          res.error ?? (isTh ? 'ไม่พบรหัสเครื่องจาก QR นี้' : 'Machine QR not recognized.')
+        );
         return;
       }
       setMode('asset');
       setSelectedAsset(res.asset);
     } catch (err) {
-      setError(isAppError(err) ? err.message : 'Unable to scan QR code.');
+      setError(
+        isAppError(err)
+          ? err.message
+          : isTh
+            ? 'ไม่สามารถสแกน QR Code ได้'
+            : 'Unable to scan QR code.'
+      );
     } finally {
       setBusyLabel(null);
     }
@@ -93,18 +113,28 @@ export function ReportIssueClient({
 
   const handleSnapPhoto = async () => {
     if (!effectiveBranchId) {
-      setError('Please scan a machine QR or select General Shop Issue first.');
+      setError(
+        isTh
+          ? 'กรุณาสแกน QR เครื่อง หรือเลือก "ปัญหาทั่วไปหน้าร้าน" ก่อน'
+          : 'Please scan a machine QR or select General Shop Issue first.'
+      );
       return;
     }
     setError(null);
-    setBusyLabel('Compressing & uploading photo...');
+    setBusyLabel(isTh ? 'กำลังย่อขนาดและอัปโหลดรูป...' : 'Compressing & uploading photo...');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       const fileKey = await uploadTicketPhotoBlob(captured.blob, effectiveBranchId);
       setPhotoKeys((prev) => [...prev, fileKey]);
       setPhotoPreviews((prev) => [...prev, captured.previewUrl]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Photo upload failed.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'อัปโหลดรูปไม่สำเร็จ'
+            : 'Photo upload failed.'
+      );
     } finally {
       setBusyLabel(null);
     }
@@ -116,15 +146,23 @@ export function ReportIssueClient({
     const trimmedDesc = description.trim() || trimmedTitle;
 
     if (mode === 'asset' && !selectedAsset) {
-      setError('Scan a machine QR code or tap "General Shop Issue".');
+      setError(
+        isTh
+          ? 'กรุณาสแกน QR เครื่อง หรือแตะ "ปัญหาทั่วไปหน้าร้าน"'
+          : 'Scan a machine QR code or tap "General Shop Issue".'
+      );
       return;
     }
     if (!trimmedTitle) {
-      setError('Please pick a symptom or enter a short issue title.');
+      setError(
+        isTh
+          ? 'กรุณาเลือกอาการเสีย หรือพิมพ์หัวข้อปัญหา'
+          : 'Please pick a symptom or enter a short issue title.'
+      );
       return;
     }
 
-    setBusyLabel('Sending issue alert...');
+    setBusyLabel(t.maid.submitting);
     try {
       const res = await createTicketAction({
         branchId: effectiveBranchId || null,
@@ -152,9 +190,13 @@ export function ReportIssueClient({
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F3F0] text-xl text-[#2D5A52]">
           ✓
         </div>
-        <h1 className="mt-3 text-lg font-semibold text-[#2D3136]">Issue Reported</h1>
+        <h1 className="mt-3 text-lg font-semibold text-[#2D3136]">
+          {isTh ? 'ส่งใบแจ้งซ่อมเรียบร้อยแล้ว' : 'Issue Reported'}
+        </h1>
         <p className="mt-1 text-sm text-[#646B73]">
-          The shop owner has been alerted via Telegram.
+          {isTh
+            ? 'ระบบได้แจ้งเตือนไปยังเจ้าของร้านผ่าน Telegram แล้ว'
+            : 'The shop owner has been alerted via Telegram.'}
         </p>
         <div className="mt-6 flex flex-col gap-3">
           <button
@@ -168,13 +210,13 @@ export function ReportIssueClient({
             }}
             className="min-h-[50px] w-full rounded-xl bg-[#3B6E6C] px-4 text-sm font-semibold text-white"
           >
-            Report Another Issue
+            {isTh ? 'แจ้งปัญหาเพิ่มเติม' : 'Report Another Issue'}
           </button>
           <Link
             href="/maid"
             className="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-[#E6E5E0] bg-[#FAFAF8] text-sm font-medium text-[#2D3136]"
           >
-            Back to Shift Home
+            {isTh ? 'กลับหน้าหลักกะงาน' : 'Back to Shift Home'}
           </Link>
         </div>
       </div>
@@ -186,15 +228,17 @@ export function ReportIssueClient({
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-            Quick Report
+            {t.nav.tickets}
           </p>
-          <h1 className="mt-0.5 text-xl font-semibold text-[#2D3136]">Report an Issue</h1>
+          <h1 className="mt-0.5 text-xl font-semibold text-[#2D3136]">
+            {t.maid.reportTitle}
+          </h1>
         </div>
         <Link
           href="/maid"
           className="rounded-lg border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#646B73]"
         >
-          Back
+          {t.common.back}
         </Link>
       </div>
 
@@ -206,7 +250,7 @@ export function ReportIssueClient({
 
       {/* Tap 1: Target Machine or General Shop Issue */}
       <section className="space-y-3 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-        <p className="text-xs font-semibold text-[#2D3136]">1. Which Machine or Area?</p>
+        <p className="text-xs font-semibold text-[#2D3136]">{t.maid.step1Scan}</p>
 
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -219,7 +263,7 @@ export function ReportIssueClient({
                 : 'border-[#DCDCD5] bg-[#FAFAF8] text-[#2D3136]'
             }`}
           >
-            Scan Machine QR
+            {isTh ? 'สแกน QR เครื่อง' : 'Scan Machine QR'}
           </button>
 
           <button
@@ -234,7 +278,7 @@ export function ReportIssueClient({
                 : 'border-[#DCDCD5] bg-[#FAFAF8] text-[#2D3136]'
             }`}
           >
-            General Shop Issue
+            {t.maid.generalShopIssue}
           </button>
         </div>
 
@@ -253,9 +297,9 @@ export function ReportIssueClient({
       {/* Tap 2: Symptom & Severity */}
       <section className="space-y-4 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
         <div>
-          <p className="text-xs font-semibold text-[#2D3136]">2. Symptom &amp; Severity</p>
+          <p className="text-xs font-semibold text-[#2D3136]">{t.maid.step2Details}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {SYMPTOM_PRESETS.map((preset) => (
+            {symptomPresets.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -274,22 +318,24 @@ export function ReportIssueClient({
 
         <div>
           <label htmlFor="issue-title" className="block text-xs font-medium text-[#646B73]">
-            Issue Title *
+            {isTh ? 'หัวข้อปัญหา *' : 'Issue Title *'}
           </label>
           <input
             id="issue-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Washer W-01 coin jam"
+            placeholder={isTh ? 'เช่น เครื่องซัก W-01 เหรียญติด' : 'e.g. Washer W-01 coin jam'}
             className="mt-1 min-h-[46px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-3 text-sm"
           />
         </div>
 
         <div>
-          <span className="block text-xs font-medium text-[#646B73]">Severity</span>
+          <span className="block text-xs font-medium text-[#646B73]">
+            {isTh ? 'ระดับความเร่งด่วน' : 'Severity'}
+          </span>
           <div className="mt-1.5 grid grid-cols-4 gap-2">
-            {SEVERITY_OPTIONS.map((opt) => (
+            {severityOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -308,14 +354,14 @@ export function ReportIssueClient({
 
         <div>
           <label htmlFor="issue-desc" className="block text-xs font-medium text-[#646B73]">
-            Short Details (Optional)
+            {isTh ? 'รายละเอียดเพิ่มเติม (ไม่บังคับ)' : 'Short Details (Optional)'}
           </label>
           <textarea
             id="issue-desc"
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What happened?"
+            placeholder={isTh ? 'อธิบายอาการเพิ่มเติม...' : 'What happened?'}
             className="mt-1 w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] p-3 text-sm"
           />
         </div>
@@ -323,7 +369,7 @@ export function ReportIssueClient({
 
       {/* Tap 3: Photo & Submit */}
       <section className="space-y-3 rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
-        <p className="text-xs font-semibold text-[#2D3136]">3. Photo Evidence</p>
+        <p className="text-xs font-semibold text-[#2D3136]">{t.maid.step3Photo}</p>
         <button
           type="button"
           disabled={Boolean(busyLabel)}
@@ -331,8 +377,12 @@ export function ReportIssueClient({
           className="min-h-[52px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-4 text-sm font-medium text-[#2D3136] disabled:opacity-60"
         >
           {photoKeys.length > 0
-            ? `Snap Another Photo (${photoKeys.length} attached)`
-            : 'Snap Photo of Issue'}
+            ? isTh
+              ? `ถ่ายรูปเพิ่ม (แนบแล้ว ${photoKeys.length} รูป)`
+              : `Snap Another Photo (${photoKeys.length} attached)`
+            : isTh
+              ? 'ถ่ายรูปจุดที่เสีย'
+              : 'Snap Photo of Issue'}
         </button>
 
         {photoPreviews.length > 0 && (
@@ -355,7 +405,7 @@ export function ReportIssueClient({
         onClick={handleSubmit}
         className="min-h-[58px] w-full rounded-2xl bg-[#3B6E6C] px-5 text-base font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-[#315C5A] disabled:opacity-60"
       >
-        {busyLabel ?? 'Submit Issue Report'}
+        {busyLabel ?? t.maid.submitTicket}
       </button>
     </div>
   );

@@ -1,4 +1,5 @@
 import { container } from '@/lib/container';
+import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import {
   deleteChecklistTemplateAction,
@@ -7,7 +8,10 @@ import {
 import { CreateChecklistForm } from './checklist-forms';
 
 export default async function ChecklistsPage() {
-  const ctx = await requireTenantContextOrRedirect();
+  const [ctx, { locale, t }] = await Promise.all([
+    requireTenantContextOrRedirect(),
+    getServerI18n(),
+  ]);
 
   const [branchesResult, templatesResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -22,25 +26,20 @@ export default async function ChecklistsPage() {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          Daily Operations
+          {t.nav.checklists}
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#2D3136]">
-          Shift Checklist Templates
+          {t.checklists.title}
         </h1>
-        <p className="mt-1 text-sm text-[#646B73]">
-          Define the tasks maids see in their PWA shift checklist and which items require
-          photo verification.
-        </p>
+        <p className="mt-1 text-sm text-[#646B73]">{t.checklists.subtitle}</p>
       </div>
 
       <CreateChecklistForm branches={branches} />
 
       <section className="rounded-2xl border border-[#E6E5E0] bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-[#2D3136]">Configured Items</h2>
+        <h2 className="text-base font-semibold text-[#2D3136]">{t.checklists.title}</h2>
         {templates.length === 0 ? (
-          <p className="mt-3 text-sm text-[#646B73]">
-            No checklist templates yet. Add your first task above.
-          </p>
+          <p className="mt-3 text-sm text-[#646B73]">{t.checklists.noItems}</p>
         ) : (
           <div className="mt-4 divide-y divide-[#EFEFEA]">
             {templates.map((tpl) => (
@@ -62,13 +61,15 @@ export default async function ChecklistsPage() {
                     </p>
                     {tpl.requiresPhoto && (
                       <span className="rounded-full bg-[#FBF3E4] px-2.5 py-0.5 text-[11px] font-medium text-[#8C6126]">
-                        Photo Required
+                        {t.checklists.photoRequiredBadge}
                       </span>
                     )}
                   </div>
                   <p className="mt-0.5 text-xs text-[#646B73]">
-                    Scope:{' '}
-                    {tpl.branchId ? branchNameById.get(tpl.branchId) ?? 'Branch' : 'All Branches'}
+                    {t.common.branch}:{' '}
+                    {tpl.branchId
+                      ? branchNameById.get(tpl.branchId) ?? t.common.branch
+                      : t.common.allBranches}
                   </p>
                 </div>
 
@@ -84,7 +85,13 @@ export default async function ChecklistsPage() {
                       type="submit"
                       className="rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-medium text-[#2D3136] hover:bg-[#F2F2EE]"
                     >
-                      {tpl.isActive ? 'Disable' : 'Enable'}
+                      {tpl.isActive
+                        ? locale === 'th'
+                          ? 'ปิดใช้งาน'
+                          : 'Disable'
+                        : locale === 'th'
+                          ? 'เปิดใช้งาน'
+                          : 'Enable'}
                     </button>
                   </form>
 
@@ -94,7 +101,7 @@ export default async function ChecklistsPage() {
                       type="submit"
                       className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#9B4A4A] hover:bg-[#FDF6F6]"
                     >
-                      Delete
+                      {t.common.delete}
                     </button>
                   </form>
                 </div>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { isAppError } from '@laundro/kernel';
 import { createWebDeviceAdapter } from '@/lib/device-web';
+import { useI18n } from '@/lib/i18n/client';
 import { checkInAction, quickCheckOutAction } from './actions';
 
 export interface ActiveShiftView {
@@ -56,6 +57,8 @@ export function MaidHomeClient({
   activeShift: ActiveShiftView | null;
 }) {
   const router = useRouter();
+  const { locale, t } = useI18n();
+  const isTh = locale === 'th';
   const device = useMemo(() => createWebDeviceAdapter(), []);
 
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
@@ -71,12 +74,18 @@ export function MaidHomeClient({
 
   const handleScanQr = async () => {
     setError(null);
-    setBusyStep('Scanning QR...');
+    setBusyStep(isTh ? 'กำลังเปิดกล้องสแกน QR...' : 'Scanning QR...');
     try {
       const scanned = await device.scanQrCode();
       setQrToken(extractToken(scanned));
     } catch (err) {
-      setError(isAppError(err) ? err.message : 'Unable to scan QR code.');
+      setError(
+        isAppError(err)
+          ? err.message
+          : isTh
+            ? 'ไม่สามารถสแกน QR Code ได้'
+            : 'Unable to scan QR code.'
+      );
     } finally {
       setBusyStep(null);
     }
@@ -84,7 +93,7 @@ export function MaidHomeClient({
 
   const handleGetLocation = async () => {
     setError(null);
-    setBusyStep('Reading GPS...');
+    setBusyStep(isTh ? 'กำลังอ่านพิกัด GPS...' : 'Reading GPS...');
     try {
       const loc = await device.getCurrentLocation();
       setCoords({
@@ -93,7 +102,13 @@ export function MaidHomeClient({
         accuracy: loc.accuracyMeters,
       });
     } catch (err) {
-      setError(isAppError(err) ? err.message : 'Unable to read GPS location.');
+      setError(
+        isAppError(err)
+          ? err.message
+          : isTh
+            ? 'ไม่สามารถอ่านพิกัด GPS ได้'
+            : 'Unable to read GPS location.'
+      );
     } finally {
       setBusyStep(null);
     }
@@ -101,7 +116,7 @@ export function MaidHomeClient({
 
   const handleCapturePhoto = async () => {
     setError(null);
-    setBusyStep('Compressing & uploading photo...');
+    setBusyStep(isTh ? 'กำลังย่อขนาดและอัปโหลดรูป...' : 'Compressing & uploading photo...');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
       setPhotoPreview(captured.previewUrl);
@@ -111,7 +126,13 @@ export function MaidHomeClient({
       );
       setPhotoKey(uploadedKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Photo capture failed.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'ถ่ายรูปไม่สำเร็จ'
+            : 'Photo capture failed.'
+      );
     } finally {
       setBusyStep(null);
     }
@@ -121,19 +142,29 @@ export function MaidHomeClient({
     setError(null);
     setMessage(null);
     if (!qrToken.trim()) {
-      setError('Please scan the branch check-in QR code first.');
+      setError(
+        isTh
+          ? 'กรุณาสแกน QR เช็กอินประจำสาขาก่อน'
+          : 'Please scan the branch check-in QR code first.'
+      );
       return;
     }
     if (!coords) {
-      setError('Please capture your GPS location first.');
+      setError(
+        isTh ? 'กรุณายืนยันพิกัด GPS ก่อน' : 'Please capture your GPS location first.'
+      );
       return;
     }
     if (!photoKey) {
-      setError('Please take a storefront check-in photo first.');
+      setError(
+        isTh
+          ? 'กรุณาถ่ายรูปหน้าร้านก่อนลงเวลาเข้างาน'
+          : 'Please take a storefront check-in photo first.'
+      );
       return;
     }
 
-    setBusyStep('Checking in...');
+    setBusyStep(isTh ? 'กำลังลงเวลาเข้างาน...' : 'Checking in...');
     try {
       const res = await checkInAction({
         checkinQrToken: qrToken.trim(),
@@ -145,7 +176,7 @@ export function MaidHomeClient({
       if (res.error) {
         setError(res.error);
       } else {
-        setMessage(res.success ?? 'Checked in!');
+        setMessage(res.success ?? (isTh ? 'ลงเวลาเข้างานสำเร็จ!' : 'Checked in!'));
         router.refresh();
       }
     } finally {
@@ -156,7 +187,7 @@ export function MaidHomeClient({
   const handleQuickCheckOut = async () => {
     if (!activeShift) return;
     setError(null);
-    setBusyStep('Checking out...');
+    setBusyStep(isTh ? 'กำลังลงเวลาออกงาน...' : 'Checking out...');
     try {
       const res = await quickCheckOutAction({
         attendanceLogId: activeShift.attendanceLogId,
@@ -164,7 +195,7 @@ export function MaidHomeClient({
       if (res.error) {
         setError(res.error);
       } else {
-        setMessage(res.success ?? 'Checked out.');
+        setMessage(res.success ?? (isTh ? 'ลงเวลาออกงานแล้ว' : 'Checked out.'));
         router.refresh();
       }
     } finally {
@@ -176,30 +207,42 @@ export function MaidHomeClient({
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#E6E5E0] bg-white p-5 shadow-xs">
         <p className="text-xs font-medium tracking-widest text-[#3B6E6C] uppercase">
-          {displayName ? `Hello, ${displayName}` : 'Staff Shift'}
+          {displayName ? `${t.maid.greeting}, ${displayName}` : t.common.staffAppName}
         </p>
 
         {activeShift ? (
           <div className="mt-2">
             <div className="flex items-center gap-2">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#3B6E6C]" />
-              <h1 className="text-xl font-semibold text-[#2D3136]">On Shift</h1>
+              <h1 className="text-xl font-semibold text-[#2D3136]">
+                {t.maid.shiftStatusOn}
+              </h1>
             </div>
             <p className="mt-1 text-sm text-[#646B73]">
-              Branch: <strong className="text-[#2D3136]">{activeShift.branchName}</strong>
+              {t.common.branch}:{' '}
+              <strong className="text-[#2D3136]">{activeShift.branchName}</strong>
             </p>
             <p className="mt-0.5 text-xs text-[#646B73]">
-              Checked in at {new Date(activeShift.checkInAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {activeShift.distanceMeters}m from store
+              {t.maid.checkedInAt}{' '}
+              {new Date(activeShift.checkInAtIso).toLocaleTimeString(
+                isTh ? 'th-TH' : 'en-US',
+                { hour: '2-digit', minute: '2-digit' }
+              )}{' '}
+              • {activeShift.distanceMeters}m
             </p>
           </div>
         ) : (
           <div className="mt-2">
             <div className="flex items-center gap-2">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#B5B9BF]" />
-              <h1 className="text-xl font-semibold text-[#2D3136]">Off Shift</h1>
+              <h1 className="text-xl font-semibold text-[#2D3136]">
+                {t.maid.shiftStatusOff}
+              </h1>
             </div>
             <p className="mt-1 text-sm text-[#646B73]">
-              Scan the branch QR, verify GPS, and take a storefront photo to start your shift.
+              {isTh
+                ? 'สแกน QR ประจำสาขา ยืนยันพิกัด GPS และถ่ายรูปหน้าร้านเพื่อเริ่มกะงาน'
+                : 'Scan the branch QR, verify GPS, and take a storefront photo to start your shift.'}
             </p>
           </div>
         )}
@@ -223,7 +266,7 @@ export function MaidHomeClient({
             href="/maid/checklist"
             className="flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-[#3B6E6C] px-5 text-base font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-[#315C5A]"
           >
-            Open Shift Checklist ({activeShift.checklistCount} items)
+            {t.maid.shiftChecklistButton} ({activeShift.checklistCount})
           </Link>
 
           <button
@@ -232,7 +275,10 @@ export function MaidHomeClient({
             onClick={handleQuickCheckOut}
             className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-[#DCDCD5] bg-white px-5 text-sm font-medium text-[#646B73] transition hover:bg-[#F2F2EE] disabled:opacity-60"
           >
-            {busyStep ?? 'Quick Check-Out (Without Report)'}
+            {busyStep ??
+              (isTh
+                ? 'ลงเวลาออกงานด่วน (ไม่ส่งรายงาน)'
+                : 'Quick Check-Out (Without Report)')}
           </button>
         </div>
       ) : (
@@ -240,10 +286,12 @@ export function MaidHomeClient({
           {/* Step 1: Scan Branch QR */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#2D3136]">1. Branch Check-In QR</span>
+              <span className="text-xs font-semibold text-[#2D3136]">
+                1. {t.branches.branchCheckInQr}
+              </span>
               {qrToken && (
                 <span className="rounded-full bg-[#E9F3F0] px-2.5 py-0.5 text-[11px] font-medium text-[#2D5A52]">
-                  Scanned
+                  {isTh ? 'สแกนแล้ว' : 'Scanned'}
                 </span>
               )}
             </div>
@@ -253,13 +301,17 @@ export function MaidHomeClient({
               onClick={handleScanQr}
               className="min-h-[52px] w-full rounded-xl border border-[#3B6E6C] bg-[#F2F8F6] px-4 text-sm font-semibold text-[#2D5A52] transition active:scale-[0.99] disabled:opacity-60"
             >
-              {qrToken ? 'Re-scan Branch QR' : 'Scan Branch QR Code'}
+              {qrToken
+                ? isTh
+                  ? 'สแกน QR สาขาใหม่'
+                  : 'Re-scan Branch QR'
+                : t.maid.scanBranchQr}
             </button>
             <input
               type="text"
               value={qrToken}
               onChange={(e) => setQrToken(extractToken(e.target.value))}
-              placeholder="Or paste branch QR token"
+              placeholder={isTh ? 'หรือวางรหัส QR สาขา' : 'Or paste branch QR token'}
               className="w-full rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-2 font-mono text-xs text-[#646B73]"
             />
           </div>
@@ -267,7 +319,9 @@ export function MaidHomeClient({
           {/* Step 2: GPS Location */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#2D3136]">2. GPS Verification</span>
+              <span className="text-xs font-semibold text-[#2D3136]">
+                2. {isTh ? 'ยืนยันพิกัด GPS' : 'GPS Verification'}
+              </span>
               {coords && (
                 <span className="rounded-full bg-[#E9F3F0] px-2.5 py-0.5 text-[11px] font-medium text-[#2D5A52]">
                   ±{coords.accuracy}m
@@ -281,18 +335,22 @@ export function MaidHomeClient({
               className="min-h-[52px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-4 text-sm font-medium text-[#2D3136] transition active:scale-[0.99] hover:bg-[#F2F2EE] disabled:opacity-60"
             >
               {coords
-                ? `GPS Captured (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`
-                : 'Capture Current GPS Location'}
+                ? `${isTh ? 'ได้พิกัดแล้ว' : 'GPS Captured'} (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`
+                : isTh
+                  ? 'ดึงพิกัด GPS ปัจจุบัน'
+                  : 'Capture Current GPS Location'}
             </button>
           </div>
 
           {/* Step 3: Storefront Photo */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#2D3136]">3. Storefront Photo</span>
+              <span className="text-xs font-semibold text-[#2D3136]">
+                3. {t.maid.takeSelfie}
+              </span>
               {photoKey && (
                 <span className="rounded-full bg-[#E9F3F0] px-2.5 py-0.5 text-[11px] font-medium text-[#2D5A52]">
-                  Uploaded (WebP)
+                  {isTh ? 'อัปโหลดแล้ว' : 'Uploaded (WebP)'}
                 </span>
               )}
             </div>
@@ -302,7 +360,11 @@ export function MaidHomeClient({
               onClick={handleCapturePhoto}
               className="min-h-[52px] w-full rounded-xl border border-[#DCDCD5] bg-[#FAFAF8] px-4 text-sm font-medium text-[#2D3136] transition active:scale-[0.99] hover:bg-[#F2F2EE] disabled:opacity-60"
             >
-              {photoKey ? 'Retake Storefront Photo' : 'Take Storefront Photo'}
+              {photoKey
+                ? isTh
+                  ? 'ถ่ายรูปหน้าร้านใหม่'
+                  : 'Retake Storefront Photo'
+                : t.maid.takeSelfie}
             </button>
             {photoPreview && (
               <img
@@ -319,14 +381,20 @@ export function MaidHomeClient({
               htmlFor="override-reason"
               className="block text-xs font-medium text-[#646B73]"
             >
-              Geofence Exception Note (Only if GPS is outside radius)
+              {isTh
+                ? 'หมายเหตุกรณีพิกัด GPS คลาดเคลื่อน (ไม่บังคับ)'
+                : 'Geofence Exception Note (Only if GPS is outside radius)'}
             </label>
             <input
               id="override-reason"
               type="text"
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="e.g. Indoor GPS drift near back door"
+              placeholder={
+                isTh
+                  ? 'เช่น สัญญาณ GPS ในอาคารคลาดเคลื่อน'
+                  : 'e.g. Indoor GPS drift near back door'
+              }
               className="mt-1 w-full rounded-lg border border-[#E6E5E0] bg-[#FAFAF8] px-3 py-2 text-xs text-[#2D3136]"
             />
           </div>
@@ -337,7 +405,7 @@ export function MaidHomeClient({
             onClick={handleCheckIn}
             className="min-h-[58px] w-full rounded-2xl bg-[#3B6E6C] px-5 text-base font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-[#315C5A] disabled:opacity-60"
           >
-            {busyStep ?? 'Confirm Check-In'}
+            {busyStep ?? (isTh ? 'ยืนยันลงเวลาเข้างาน' : 'Confirm Check-In')}
           </button>
         </div>
       )}
@@ -346,7 +414,7 @@ export function MaidHomeClient({
         href="/maid/report"
         className="flex min-h-[54px] w-full items-center justify-center rounded-2xl border border-[#E5D7C3] bg-[#FDF9F3] px-5 text-sm font-semibold text-[#7A5423] transition hover:bg-[#F8EFE1]"
       >
-        Report Machine / Shop Issue
+        {t.maid.reportIssueButton}
       </Link>
     </div>
   );
