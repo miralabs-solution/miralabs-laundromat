@@ -37,6 +37,7 @@ function translatePgError(error: unknown, fallbackMessage: string): never {
     throw new NotFoundError('Referenced record does not exist.', error);
   }
 
+  console.error('[mod-org][db]', fallbackMessage, error);
   throw new ExternalProviderError(fallbackMessage, error, { provider: 'postgres' });
 }
 

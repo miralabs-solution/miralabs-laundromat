@@ -12,7 +12,15 @@ export function createDbClient(connectionString: string): DbClient {
   if (!connectionString.trim()) {
     throw new ValidationError('DATABASE_URL must be a non-empty connection string.');
   }
-  const queryClient = postgres(connectionString, { prepare: false });
+  const isLocal =
+    connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+  const queryClient = postgres(connectionString, {
+    prepare: false,
+    ssl: isLocal ? false : 'require',
+    max: 5,
+    idle_timeout: 20,
+    connect_timeout: 15,
+  });
   return drizzle(queryClient, { schema });
 }
 
