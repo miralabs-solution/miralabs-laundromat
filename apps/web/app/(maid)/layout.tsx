@@ -17,7 +17,7 @@ export default async function MaidLayout({
   ]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <LineBrowserBanner />
 
       <header className="sticky top-0 z-20 border-b border-border bg-paper shadow-(--shadow-floating)">
@@ -46,7 +46,16 @@ export default async function MaidLayout({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-6 pb-12 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 pb-8 sm:px-6">
+        {children}
+      </main>
+
+      <footer className="py-4 text-center text-caption text-muted-foreground">
+        Powered by{' '}
+        <span className="font-semibold text-foreground" translate="no">
+          MiraLabs Solution
+        </span>
+      </footer>
     </div>
   );
 }

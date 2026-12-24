@@ -17,9 +17,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  default: 'h-12 px-4 text-body font-semibold',
-  lg: 'h-[52px] px-5 text-body font-semibold',
-  sm: 'h-11 px-3.5 text-supporting font-semibold',
+  default: 'h-12 px-4 text-base leading-6 font-semibold',
+  lg: 'h-[52px] px-5 text-base leading-6 font-semibold',
+  sm: 'h-11 px-3.5 text-sm leading-5 font-semibold',
   icon: 'size-11 p-0',
 };
 
@@ -39,8 +39,8 @@ export function buttonClasses({
 } = {}): string {
   return cn(
     'inline-flex items-center justify-center gap-2 rounded-md transition-colors duration-150 ease-out cursor-pointer disabled:cursor-not-allowed',
-    VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
+    VARIANT_CLASSES[variant],
     className
   );
 }

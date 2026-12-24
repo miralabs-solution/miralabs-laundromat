@@ -32,7 +32,7 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="border-b border-border bg-paper print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
@@ -56,9 +56,16 @@ export default async function AdminLayout({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:p-0">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:p-0">
         {children}
       </main>
+
+      <footer className="py-4 text-center text-caption text-muted-foreground print:hidden">
+        Powered by{' '}
+        <span className="font-semibold text-foreground" translate="no">
+          MiraLabs Solution
+        </span>
+      </footer>
     </div>
   );
 }

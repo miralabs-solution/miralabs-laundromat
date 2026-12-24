@@ -38,6 +38,13 @@ export default async function HomePage() {
             {t.landing.maidPortal}
           </Link>
         </div>
+
+        <p className="mt-6 border-t border-border pt-4 text-caption text-muted-foreground">
+          Powered by{' '}
+          <span className="font-semibold text-foreground" translate="no">
+            MiraLabs Solution
+          </span>
+        </p>
       </Card>
     </main>
   );

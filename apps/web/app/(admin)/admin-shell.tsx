@@ -108,7 +108,7 @@ export function AdminShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-paper">
-      <div className="flex h-16 items-center justify-between border-b border-border px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
         <Link
           href="/admin"
           onClick={() => setMobileOpen(false)}
@@ -136,13 +136,13 @@ export function AdminShell({
         </Button>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Admin navigation">
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Admin navigation">
         {NAV_GROUPS.map((group) => (
           <div key={group.groupKey}>
-            <div className="mb-1.5 px-3 text-caption font-semibold text-muted-foreground">
+            <div className="mb-1 px-3 text-caption font-semibold text-muted-foreground">
               {t.nav.groups[group.groupKey]}
             </div>
-            <ul className="space-y-1">
+            <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = isItemActive(pathname, item);
                 const Icon = item.Icon;
@@ -175,30 +175,13 @@ export function AdminShell({
         ))}
       </nav>
 
-      <div className="space-y-3 border-t border-border p-3">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-caption font-semibold text-muted-foreground">TH / EN</span>
-          <LanguageSwitcher compact />
-        </div>
-
-        <div className="flex items-center gap-2.5 rounded-md bg-background px-3 py-2">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ice text-supporting font-semibold text-primary-strong">
-            {initial}
+      <div className="shrink-0 border-t border-border px-4 py-3">
+        <p className="text-caption text-muted-foreground">
+          Powered by{' '}
+          <span className="font-semibold text-foreground" translate="no">
+            MiraLabs Solution
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-supporting font-semibold text-foreground">
-              {displayLabel}
-            </div>
-            <div className="truncate text-caption text-muted-foreground">{secondaryLabel}</div>
-          </div>
-        </div>
-
-        <form action={signOutAction}>
-          <Button type="submit" variant="outline" size="sm" className="w-full">
-            <LogOut className="size-4" strokeWidth={2} aria-hidden />
-            {t.common.signOut}
-          </Button>
-        </form>
+        </p>
       </div>
     </div>
   );
@@ -206,7 +189,7 @@ export function AdminShell({
   return (
     <div className="min-h-screen bg-background text-foreground lg:flex">
       {/* Desktop fixed sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-paper lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:block print:hidden">
+      <aside className="hidden w-60 shrink-0 border-r border-border bg-paper lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:block print:hidden">
         {sidebarContent}
       </aside>
 
@@ -217,32 +200,51 @@ export function AdminShell({
             className="fixed inset-0 bg-foreground/30 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] border-r border-border bg-paper shadow-(--shadow-floating)">
+          <aside className="relative z-10 w-64 max-w-[85vw] border-r border-border bg-paper shadow-(--shadow-floating)">
             {sidebarContent}
           </aside>
         </div>
       )}
 
-      {/* Right column: mobile top bar + page content */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-64 print:pl-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-paper px-4 shadow-(--shadow-floating) lg:hidden print:hidden">
-          <div className="flex items-center gap-2">
+      {/* Right column: shared top bar (desktop + mobile) + page content */}
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-60 print:pl-0">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-paper px-4 sm:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setMobileOpen(true)}
+              className="lg:hidden"
               aria-label={t.common.openMenu}
             >
               <Menu className="size-5" strokeWidth={2} aria-hidden />
             </Button>
-            <span className="text-body font-semibold text-foreground">{currentTitle}</span>
+            <span className="truncate text-section text-foreground">{currentTitle}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             <LanguageSwitcher compact />
-            <span className="flex size-8 items-center justify-center rounded-full bg-ice text-caption font-semibold text-primary-strong">
-              {initial}
-            </span>
+
+            <div className="hidden items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 sm:flex">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ice text-caption font-semibold text-primary-strong">
+                {initial}
+              </span>
+              <div className="max-w-[160px] leading-tight">
+                <div className="truncate text-caption font-semibold text-foreground">
+                  {displayLabel}
+                </div>
+                <div className="truncate text-caption text-muted-foreground">
+                  {secondaryLabel}
+                </div>
+              </div>
+            </div>
+
+            <form action={signOutAction}>
+              <Button type="submit" variant="outline" size="sm">
+                <LogOut className="size-4" strokeWidth={2} aria-hidden />
+                <span className="hidden sm:inline">{t.common.signOut}</span>
+              </Button>
+            </form>
           </div>
         </header>
 
