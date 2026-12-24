@@ -1,0 +1,58 @@
+import type { DbClient } from '@laundro/db';
+import type { AuthPort } from '@laundro/ports';
+import { createOrgUseCases, type OrgModule } from './application/org.use-cases.js';
+import { DrizzleOrgRepository } from './infrastructure/drizzle-org.repo.js';
+import {
+  hashPin,
+  signInviteToken,
+  verifyInviteToken,
+  verifyPinHash,
+} from './infrastructure/maid-crypto.js';
+
+export type {
+  AssignBranchInput,
+  AuthenticateMaidPinInput,
+  Branch,
+  BranchAssignment,
+  CreateBranchInput,
+  CreateMaidInviteInput,
+  CreateOrganizationInput,
+  MaidInviteTokenPayload,
+  OrgMembership,
+  Organization,
+  RegisterMaidFromInviteInput,
+  TeamMemberSummary,
+  UpdateBranchInput,
+  UpsertMembershipInput,
+} from './domain/org.types.js';
+export {
+  assignBranchSchema,
+  authenticateMaidPinSchema,
+  createBranchSchema,
+  createMaidInviteInputSchema,
+  createOrganizationSchema,
+  registerMaidFromInviteSchema,
+  updateBranchSchema,
+  upsertMembershipSchema,
+} from './domain/org.types.js';
+export type { OrgModule };
+
+export interface CreateOrgModuleDeps {
+  db: DbClient;
+  auth?: AuthPort;
+  inviteSecret: string;
+}
+
+export function createOrgModule({ db, auth, inviteSecret }: CreateOrgModuleDeps): OrgModule {
+  const repo = new DrizzleOrgRepository(db);
+  return createOrgUseCases({
+    repo,
+    auth,
+    maidCrypto: {
+      hashPin,
+      verifyPinHash,
+      signInviteToken: (payload) => signInviteToken(payload, inviteSecret),
+      verifyInviteToken: (token) => verifyInviteToken(token, inviteSecret),
+    },
+  });
+}

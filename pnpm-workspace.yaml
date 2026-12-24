@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "packages/adapters/*"
+  - "packages/modules/*"
+
+allowBuilds:
+  esbuild: true

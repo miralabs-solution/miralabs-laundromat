@@ -1,0 +1,25 @@
+{
+  "name": "@laundro/adapter-storage-supabase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@laundro/kernel": "workspace:*",
+    "@laundro/ports": "workspace:*",
+    "@supabase/supabase-js": "^2.49.4"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.8"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

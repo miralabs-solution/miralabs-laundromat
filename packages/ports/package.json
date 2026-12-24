@@ -1,0 +1,31 @@
+{
+  "name": "@laundro/ports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./contracts/storage": {
+      "types": "./src/__tests__/storage-port.contract.ts",
+      "default": "./src/__tests__/storage-port.contract.ts"
+    },
+    "./contracts/event-bus": {
+      "types": "./src/__tests__/event-bus-port.contract.ts",
+      "default": "./src/__tests__/event-bus-port.contract.ts"
+    }
+  },
+  "dependencies": {
+    "@laundro/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.8"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

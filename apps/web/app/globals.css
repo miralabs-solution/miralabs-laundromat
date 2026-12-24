@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #f7f7f5;
+  --surface-card: #ffffff;
+  --border-subtle: #e6e5e0;
+  --text-primary: #2d3136;
+  --text-secondary: #646b73;
+  --accent-sage: #3b6e6c;
+  --accent-sage-hover: #315c5a;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
