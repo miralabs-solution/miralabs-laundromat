@@ -34,11 +34,17 @@ export async function POST(request: Request) {
             buffer,
             contentType: file.type || 'image/webp',
           })
-        : await container.docs.uploadDocumentFile(ctx, {
-            branchId,
-            buffer,
-            contentType: file.type || 'application/octet-stream',
-          });
+        : targetModule === 'branch'
+          ? await container.org.uploadBranchPhoto(ctx, {
+              branchId,
+              buffer,
+              contentType: file.type || 'image/webp',
+            })
+          : await container.docs.uploadDocumentFile(ctx, {
+              branchId,
+              buffer,
+              contentType: file.type || 'application/octet-stream',
+            });
 
     if (result.isErr()) {
       const status =

@@ -172,7 +172,7 @@ export function createContainer(
     },
   });
 
-  const org = createOrgModule({ db, auth, inviteSecret: sessionSecret });
+  const org = createOrgModule({ db, auth, storage, inviteSecret: sessionSecret });
   const asset = createAssetModule({ db, eventBus, storage });
   const ops = createOpsModule({ db, storage });
   const finance = createFinanceModule({ db, storage });

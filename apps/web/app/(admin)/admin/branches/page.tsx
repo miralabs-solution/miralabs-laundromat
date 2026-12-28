@@ -6,8 +6,9 @@ import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
 import {
+  AddBranchButton,
+  AddFirstBranchButton,
   BranchCard,
-  CreateBranchForm,
   CreateOrganizationForm,
 } from './branch-forms';
 
@@ -45,6 +46,22 @@ export default async function BranchesPage() {
 
   const orgName = orgResult.isOk() ? orgResult.value.name : 'MiraLabs Laundry';
   const branches = branchesResult.isOk() ? branchesResult.value : [];
+  const branchPhotoUrls = new Map(
+    await Promise.all(
+      branches
+        .filter((branch) => Boolean(branch.photoKey))
+        .map(
+          async (branch) =>
+            [
+              branch.id,
+              await container
+                .scopedStorage(ctx.orgId)
+                .getSignedUrl('shop-media', branch.photoKey as string, 3600)
+                .catch(() => null),
+            ] as const
+        )
+    )
+  );
   const branchCountLabel =
     branches.length === 1 ? t.common.branchSingular : t.common.branchPlural;
 
@@ -58,11 +75,14 @@ export default async function BranchesPage() {
             {t.branches.subtitle}
           </p>
         </div>
-        {branchesResult.isOk() && (
-          <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
-            {branches.length} {branchCountLabel}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {branchesResult.isOk() && (
+            <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
+              {branches.length} {branchCountLabel}
+            </span>
+          )}
+          {canManageBranches && <AddBranchButton />}
+        </div>
       </div>
 
       {branchesResult.isErr() && (
@@ -73,9 +93,7 @@ export default async function BranchesPage() {
         </Alert>
       )}
 
-      {canManageBranches ? (
-        <CreateBranchForm />
-      ) : (
+      {!canManageBranches && (
         <Alert
           tone="info"
           title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
@@ -93,12 +111,18 @@ export default async function BranchesPage() {
               <p className="text-body font-semibold text-foreground">
                 {t.branches.noBranchesYet}
               </p>
+              {canManageBranches && (
+                <div className="mt-4 flex justify-center">
+                  <AddFirstBranchButton />
+                </div>
+              )}
             </Card>
           ) : (
             branches.map((branch) => (
               <BranchCard
                 key={branch.id}
                 branch={branch}
+                photoUrl={branchPhotoUrls.get(branch.id) ?? null}
                 canEdit={canManageBranches}
               />
             ))

@@ -25,6 +25,8 @@ import {
 export interface ActionState {
   error?: string;
   success?: string;
+  /** Set by createBranchAction so the client can upload the storefront photo afterwards. */
+  createdBranchId?: string;
 }
 
 export interface ShiftDetailsView {
@@ -201,6 +203,7 @@ export async function createBranchAction(
     const ctx = await requireAdminContextOrThrow();
     const result = await container.org.createBranch(ctx, {
       name: String(formData.get('name') ?? ''),
+      description: String(formData.get('description') ?? '') || null,
       address: String(formData.get('address') ?? '') || null,
       lat: String(formData.get('lat') ?? ''),
       lng: String(formData.get('lng') ?? ''),
@@ -214,6 +217,7 @@ export async function createBranchAction(
 
     revalidatePath('/admin/branches');
     return {
+      createdBranchId: result.value.id,
       success:
         locale === 'th'
           ? `เพิ่มสาขา "${result.value.name}" เรียบร้อยแล้ว`
@@ -238,8 +242,11 @@ export async function updateBranchAction(
   try {
     const ctx = await requireAdminContextOrThrow();
     const branchId = String(formData.get('branchId') ?? '');
+    const rawPhotoKey = formData.get('photoKey');
     const result = await container.org.updateBranch(ctx, branchId, {
       name: String(formData.get('name') ?? ''),
+      description: String(formData.get('description') ?? '') || null,
+      ...(rawPhotoKey === null ? {} : { photoKey: String(rawPhotoKey) || null }),
       address: String(formData.get('address') ?? '') || null,
       lat: String(formData.get('lat') ?? ''),
       lng: String(formData.get('lng') ?? ''),
@@ -266,6 +273,37 @@ export async function updateBranchAction(
         error,
         locale,
         locale === 'th' ? 'อัปเดตสาขาไม่สำเร็จ' : 'Failed to update branch.'
+      ),
+    };
+  }
+}
+
+export async function setBranchPhotoAction(
+  branchId: string,
+  photoKey: string | null
+): Promise<ActionState> {
+  const locale = await getServerLocale();
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.org.updateBranch(ctx, branchId, {
+      photoKey: photoKey || null,
+    });
+    if (result.isErr()) {
+      return { error: localizeAdminError(result.error, locale) };
+    }
+    revalidatePath('/admin/branches');
+    return {
+      success:
+        locale === 'th'
+          ? 'บันทึกรูปหน้าร้านเรียบร้อยแล้ว'
+          : 'Branch photo saved.',
+    };
+  } catch (error) {
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'บันทึกรูปหน้าร้านไม่สำเร็จ' : 'Failed to save branch photo.'
       ),
     };
   }

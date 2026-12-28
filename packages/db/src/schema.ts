@@ -86,6 +86,8 @@ export const branches = pgTable(
       .references(() => organizations.id, { onDelete: 'cascade' })
       .notNull(),
     name: varchar('name', { length: 255 }).notNull(),
+    description: text('description'),
+    photoKey: varchar('photo_key', { length: 500 }),
     address: text('address'),
     lat: numeric('lat', { precision: 10, scale: 7 }).notNull(),
     lng: numeric('lng', { precision: 10, scale: 7 }).notNull(),

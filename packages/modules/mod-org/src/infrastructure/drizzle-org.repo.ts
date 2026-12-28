@@ -140,6 +140,8 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
     orgId: string,
     data: {
       name: string;
+      description: string | null;
+      photoKey: string | null;
       address: string | null;
       lat: string;
       lng: string;
@@ -165,6 +167,8 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
     branchId: string,
     data: Partial<{
       name: string;
+      description: string | null;
+      photoKey: string | null;
       address: string | null;
       lat: string;
       lng: string;
