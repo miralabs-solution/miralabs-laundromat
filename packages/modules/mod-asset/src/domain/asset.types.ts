@@ -92,6 +92,7 @@ export interface Asset {
 export interface ListAssetsFilter {
   branchId?: string;
   status?: AssetStatus;
+  category?: AssetCategory;
 }
 
 export function assertCanManageAssets(ctx: TenantContext): void {
