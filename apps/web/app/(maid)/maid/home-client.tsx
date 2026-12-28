@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Loader2,
+  Lock,
   LogIn,
   LogOut,
   MapPin,
@@ -489,7 +490,7 @@ export function MaidHomeClient({
         </Button>
       )}
 
-      {/* 3. 2x2 Menu Cards Grid */}
+      {/* 3. 2x2 Menu Cards Grid (Locked until checked in) */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         {/* Card 1: Shift Report / Checklist */}
         {activeShift ? (
@@ -512,56 +513,83 @@ export function MaidHomeClient({
             </div>
           </Link>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              toast.info(
-                isTh
-                  ? 'กรุณาเช็คอินเข้างานก่อนทำรายงานการทำงาน'
-                  : 'Please check in first to start your shift report.'
-              );
-              setCheckInOpen(true);
-            }}
-            className="flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          <div
+            aria-disabled="true"
+            className="relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70"
           >
-            <span className="flex size-12 items-center justify-center rounded-lg bg-ice text-primary-strong">
+            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
+              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            </span>
+            <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
               <ClipboardCheck className="size-6" strokeWidth={2} aria-hidden />
             </span>
             <div>
-              <p className="text-supporting font-semibold text-foreground">
+              <p className="text-supporting font-semibold text-muted-foreground">
                 {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
               </p>
               <p className="mt-0.5 text-caption text-muted-foreground">
-                {isTh ? 'ต้องเช็คอินก่อน' : 'Check-in required'}
+                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
-          </button>
+          </div>
         )}
 
         {/* Card 2: Report Shop / Machine Issue */}
-        <Link
-          href="/maid/report"
-          className="group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <span className="flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning">
-            <Wrench className="size-6" strokeWidth={2} aria-hidden />
-          </span>
-          <div>
-            <p className="text-supporting font-semibold text-foreground">
-              {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
-            </p>
-            <p className="mt-0.5 text-caption text-muted-foreground">
-              {isTh ? 'สแกน QR / แจ้งซ่อม' : 'Scan QR / Ticket'}
-            </p>
+        {activeShift ? (
+          <Link
+            href="/maid/report"
+            className="group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span className="flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning">
+              <Wrench className="size-6" strokeWidth={2} aria-hidden />
+            </span>
+            <div>
+              <p className="text-supporting font-semibold text-foreground">
+                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+              </p>
+              <p className="mt-0.5 text-caption text-muted-foreground">
+                {isTh ? 'สแกน QR / แจ้งซ่อม' : 'Scan QR / Ticket'}
+              </p>
+            </div>
+          </Link>
+        ) : (
+          <div
+            aria-disabled="true"
+            className="relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70"
+          >
+            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
+              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            </span>
+            <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
+              <Wrench className="size-6" strokeWidth={2} aria-hidden />
+            </span>
+            <div>
+              <p className="text-supporting font-semibold text-muted-foreground">
+                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+              </p>
+              <p className="mt-0.5 text-caption text-muted-foreground">
+                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
+              </p>
+            </div>
           </div>
-        </Link>
+        )}
 
         {/* Card 3: TBA Placeholder */}
         <button
           type="button"
+          disabled={!activeShift}
           onClick={() => handleComingSoon(isTh ? 'ตารางกะงาน' : 'Shift Schedule')}
-          className="flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border bg-paper p-4 text-center transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+            activeShift
+              ? 'bg-paper hover:bg-muted/60'
+              : 'cursor-not-allowed bg-muted/60 opacity-70'
+          }`}
         >
+          {!activeShift && (
+            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
+              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            </span>
+          )}
           <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
             <CalendarClock className="size-6" strokeWidth={2} aria-hidden />
           </span>
@@ -576,9 +604,19 @@ export function MaidHomeClient({
         {/* Card 4: TBA Placeholder */}
         <button
           type="button"
+          disabled={!activeShift}
           onClick={() => handleComingSoon(isTh ? 'ฟีเจอร์เพิ่มเติม' : 'More Features')}
-          className="flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border bg-paper p-4 text-center transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+            activeShift
+              ? 'bg-paper hover:bg-muted/60'
+              : 'cursor-not-allowed bg-muted/60 opacity-70'
+          }`}
         >
+          {!activeShift && (
+            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
+              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            </span>
+          )}
           <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
             <Sparkles className="size-6" strokeWidth={2} aria-hidden />
           </span>
