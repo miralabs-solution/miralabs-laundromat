@@ -82,8 +82,8 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         onClick={() => setLocale('th')}
         disabled={isPending}
         aria-pressed={locale === 'th'}
-        className={`rounded-md text-caption font-semibold transition-colors duration-150 ${
-          compact ? 'min-h-[32px] px-2.5' : 'min-h-[36px] px-3'
+        className={`inline-flex items-center justify-center rounded-md text-caption font-semibold transition-colors duration-150 ${
+          compact ? 'min-h-11 min-w-11 px-2.5' : 'min-h-11 min-w-11 px-3'
         } ${
           locale === 'th'
             ? 'bg-paper text-primary-strong'
@@ -97,8 +97,8 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         onClick={() => setLocale('en')}
         disabled={isPending}
         aria-pressed={locale === 'en'}
-        className={`rounded-md text-caption font-semibold transition-colors duration-150 ${
-          compact ? 'min-h-[32px] px-2.5' : 'min-h-[36px] px-3'
+        className={`inline-flex items-center justify-center rounded-md text-caption font-semibold transition-colors duration-150 ${
+          compact ? 'min-h-11 min-w-11 px-2.5' : 'min-h-11 min-w-11 px-3'
         } ${
           locale === 'en'
             ? 'bg-paper text-primary-strong'

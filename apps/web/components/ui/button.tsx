@@ -17,10 +17,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  default: 'h-12 px-4 text-base leading-6 font-semibold',
-  lg: 'h-[52px] px-5 text-base leading-6 font-semibold',
-  sm: 'h-11 px-3.5 text-sm leading-5 font-semibold',
-  icon: 'size-11 p-0',
+  default: 'min-h-12 px-4 py-2.5 text-base leading-6 font-semibold',
+  lg: 'min-h-[52px] px-5 py-3 text-base leading-6 font-semibold',
+  sm: 'min-h-11 px-3.5 py-2 text-sm leading-5 font-semibold',
+  icon: 'size-11 shrink-0 p-0',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

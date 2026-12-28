@@ -27,13 +27,19 @@ export function SignOutButton({
         });
       }}
       trigger={
-        <Button type="button" variant="outline" size="sm" aria-busy={isPending}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-busy={isPending}
+          className="min-w-11 px-2.5 sm:px-3.5"
+        >
           {isPending ? (
             <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
           ) : (
             <LogOut className="size-4" strokeWidth={2} aria-hidden />
           )}
-          <span className="hidden sm:inline">
+          <span className="sr-only sm:not-sr-only">
             {isPending ? t.common.signingOut : t.common.signOut}
           </span>
         </Button>

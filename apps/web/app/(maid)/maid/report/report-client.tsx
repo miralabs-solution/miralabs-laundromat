@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ArrowLeft,
   Camera,
   CheckCircle2,
   Loader2,
@@ -22,6 +21,7 @@ import { createWebDeviceAdapter } from '@/lib/device-web';
 import { useI18n } from '@/lib/i18n/client';
 import { localizeMaidError } from '@/lib/maid-errors';
 import { uploadMaidPhoto } from '@/lib/maid-upload';
+import { MaidPageHeader } from '../_components/maid-page-header';
 import { createTicketAction, lookupAssetByQrAction } from '../actions';
 
 const MAX_TICKET_PHOTOS = 5;
@@ -43,6 +43,17 @@ function extractToken(raw: string): string {
   }
   return trimmed;
 }
+
+function formatFileSizeKb(bytes: number): string {
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+const SEVERITY_ACTIVE_CLASSES: Record<TicketSeverity, string> = {
+  low: 'border-2 border-neutral bg-neutral-soft text-foreground',
+  medium: 'border-2 border-primary bg-ice text-primary-strong',
+  high: 'border-2 border-warning bg-warning-soft text-warning',
+  critical: 'border-2 border-error bg-error-soft text-error',
+};
 
 export function ReportIssueClient({
   defaultBranchId,
@@ -122,7 +133,7 @@ export function ReportIssueClient({
     setBusyLabel(isTh ? 'กำลังสแกน QR เครื่อง…' : 'Scanning Machine QR…');
     try {
       const scanned = await device.scanQrCode({
-        title: isTh ? 'สแกน QR ประจำเครื่อง' : 'Scan Machine QR',
+        title: t.maid.scanMachineQr,
         cancelLabel: t.common.cancel,
         locale,
       });
@@ -218,7 +229,11 @@ export function ReportIssueClient({
         ];
       });
       capturedPreviewUrl = null;
-      toast.success(isTh ? 'แนบรูปภาพเรียบร้อยแล้ว' : 'Photo attached.');
+      toast.success(
+        isTh
+          ? `แนบรูปแล้ว (${formatFileSizeKb(captured.blob.size)})`
+          : `Photo attached (${formatFileSizeKb(captured.blob.size)}).`
+      );
     } catch (err) {
       if (capturedPreviewUrl) {
         URL.revokeObjectURL(capturedPreviewUrl);
@@ -314,6 +329,12 @@ export function ReportIssueClient({
     }
   };
 
+  const translatedCategory = selectedAsset
+    ? (t.assets.categories[
+        selectedAsset.category as keyof typeof t.assets.categories
+      ] ?? selectedAsset.category)
+    : null;
+
   if (submittedId) {
     return (
       <Card className="mx-auto max-w-lg text-center">
@@ -355,47 +376,58 @@ export function ReportIssueClient({
     );
   }
 
+  const isAssetSelected = mode === 'asset' && Boolean(selectedAsset);
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-caption font-semibold text-primary-strong">{t.nav.tickets}</p>
-          <h1 className="mt-0.5 text-title text-foreground">{t.maid.reportTitle}</h1>
-        </div>
-        <Link href="/maid" className={buttonClasses({ variant: 'outline', size: 'sm' })}>
-          <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
-          {t.common.back}
-        </Link>
-      </div>
+      <MaidPageHeader
+        backHref="/maid"
+        eyebrow={t.nav.tickets}
+        title={t.maid.reportTitle}
+      />
 
       {/* Tap 1: Target Machine or General Shop Issue */}
       <div ref={step1Ref}>
         <Card className="space-y-3">
-          <p className="text-supporting font-semibold text-foreground">{t.maid.step1Scan}</p>
+          <p id="report-target-label" className="text-supporting font-semibold text-foreground">
+            {t.maid.step1Scan}
+          </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div
+            role="group"
+            aria-labelledby="report-target-label"
+            className="grid grid-cols-2 gap-3"
+          >
             <button
               type="button"
               disabled={Boolean(busyLabel)}
+              aria-pressed={isAssetSelected}
               onClick={handleScanMachineQr}
-              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 text-supporting font-semibold transition-colors duration-150 ${
-                mode === 'asset'
+              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 py-2 text-supporting font-semibold transition-colors duration-150 disabled:opacity-60 ${
+                isAssetSelected
                   ? 'border-2 border-primary bg-ice text-primary-strong'
                   : 'border-border bg-paper text-foreground hover:bg-muted'
               }`}
             >
               <QrCode className="size-5" strokeWidth={2} aria-hidden />
-              <span>{isTh ? 'สแกน QR เครื่อง' : 'Scan Machine QR'}</span>
+              <span>
+                {isAssetSelected
+                  ? isTh
+                    ? 'สแกน QR เครื่องใหม่'
+                    : 'Re-scan Machine QR'
+                  : t.maid.scanMachineQr}
+              </span>
             </button>
 
             <button
               type="button"
               disabled={Boolean(busyLabel)}
+              aria-pressed={mode === 'general'}
               onClick={() => {
                 setMode('general');
                 setSelectedAsset(null);
               }}
-              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 text-supporting font-semibold transition-colors duration-150 ${
+              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 py-2 text-supporting font-semibold transition-colors duration-150 disabled:opacity-60 ${
                 mode === 'general'
                   ? 'border-2 border-primary bg-ice text-primary-strong'
                   : 'border-border bg-paper text-foreground hover:bg-muted'
@@ -406,9 +438,17 @@ export function ReportIssueClient({
             </button>
           </div>
 
+          {mode === 'asset' && !selectedAsset && (
+            <Alert tone="info">
+              {isTh
+                ? 'แตะปุ่ม "สแกน QR ประจำเครื่อง" เพื่อเลือกเครื่องที่มีปัญหา หรือเลือก "ปัญหาทั่วไปหน้าร้าน"'
+                : 'Tap "Scan Machine QR" to select a specific machine, or choose "General Shop Issue".'}
+            </Alert>
+          )}
+
           {mode === 'asset' && selectedAsset && (
             <Alert tone="info" title={`${selectedAsset.code} — ${selectedAsset.name}`}>
-              {selectedAsset.branchName} • {selectedAsset.category}
+              {selectedAsset.branchName} • {translatedCategory}
             </Alert>
           )}
         </Card>
@@ -417,14 +457,21 @@ export function ReportIssueClient({
       {/* Tap 2: Symptom & Severity */}
       <Card className="space-y-4">
         <div>
-          <p className="text-supporting font-semibold text-foreground">{t.maid.step2Details}</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <p id="symptom-presets-label" className="text-supporting font-semibold text-foreground">
+            {t.maid.step2Details}
+          </p>
+          <div
+            role="group"
+            aria-labelledby="symptom-presets-label"
+            className="mt-2.5 flex flex-wrap gap-2"
+          >
             {symptomPresets.map((preset) => (
               <button
                 key={preset}
                 type="button"
+                aria-pressed={title === preset}
                 onClick={() => setTitle(preset)}
-                className={`min-h-[44px] rounded-full border px-3.5 text-supporting font-semibold transition-colors duration-150 ${
+                className={`min-h-[44px] rounded-full border px-3.5 py-1.5 text-supporting font-semibold transition-colors duration-150 ${
                   title === preset
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-paper text-foreground hover:bg-muted'
@@ -447,25 +494,36 @@ export function ReportIssueClient({
             ref={titleInputRef}
             id="issue-title"
             type="text"
+            required
+            aria-required="true"
+            aria-invalid={Boolean(error && !title.trim())}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={isTh ? 'เช่น เครื่องซัก W-01 เหรียญติด' : 'e.g. Washer W-01 coin jam'}
           />
         </div>
 
-        <div>
-          <span className="mb-1.5 block text-supporting font-semibold text-foreground">
+        <div className="space-y-2">
+          <span
+            id="severity-label"
+            className="block text-supporting font-semibold text-foreground"
+          >
             {isTh ? 'ระดับความเร่งด่วน' : 'Severity'}
           </span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div
+            role="group"
+            aria-labelledby="severity-label"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
             {severityOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={severity === opt.value}
                 onClick={() => setSeverity(opt.value)}
-                className={`min-h-[44px] rounded-md border text-supporting font-semibold transition-colors duration-150 ${
+                className={`min-h-[44px] rounded-md border px-2 py-2 text-supporting font-semibold transition-colors duration-150 ${
                   severity === opt.value
-                    ? 'border-2 border-primary bg-ice text-primary-strong'
+                    ? SEVERITY_ACTIVE_CLASSES[opt.value]
                     : 'border-border bg-paper text-foreground hover:bg-muted'
                 }`}
               >
@@ -473,6 +531,14 @@ export function ReportIssueClient({
               </button>
             ))}
           </div>
+
+          {(severity === 'high' || severity === 'critical') && mode === 'asset' && (
+            <Alert tone="warning">
+              {isTh
+                ? 'ระดับ "สูง" หรือ "เร่งด่วนมาก" สำหรับเครื่องจักรจะเปลี่ยนสถานะเครื่องเป็น "กำลังซ่อม" (Maintenance) โดยอัตโนมัติ'
+                : 'High or Critical severity on a machine will automatically mark the machine status as "Maintenance".'}
+            </Alert>
+          )}
         </div>
 
         <div>
@@ -526,22 +592,27 @@ export function ReportIssueClient({
             {photos.map((photo, i) => (
               <div
                 key={photo.key}
-                className="relative overflow-hidden rounded-md border border-border bg-muted"
+                className="overflow-hidden rounded-md border border-border bg-muted"
               >
-                <img
-                  src={photo.previewUrl}
-                  alt={isTh ? `รูปจุดที่เสีย ${i + 1}` : `Issue photo ${i + 1}`}
-                  className="h-28 w-full object-cover"
-                />
-                <button
-                  type="button"
-                  disabled={Boolean(busyLabel)}
-                  onClick={() => handleRemovePhoto(i)}
-                  aria-label={isTh ? `ลบรูปที่ ${i + 1}` : `Remove photo ${i + 1}`}
-                  className="absolute top-1 right-1 inline-flex size-11 items-center justify-center rounded-md bg-destructive/90 text-destructive-foreground shadow-sm transition-colors hover:bg-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
-                >
-                  <Trash2 className="size-4" strokeWidth={2} aria-hidden />
-                </button>
+                <div className="relative">
+                  <img
+                    src={photo.previewUrl}
+                    alt={isTh ? `รูปจุดที่เสีย ${i + 1}` : `Issue photo ${i + 1}`}
+                    className="h-28 w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    disabled={Boolean(busyLabel)}
+                    onClick={() => handleRemovePhoto(i)}
+                    aria-label={isTh ? `ลบรูปที่ ${i + 1}` : `Remove photo ${i + 1}`}
+                    className="absolute top-1 right-1 inline-flex size-11 items-center justify-center rounded-md bg-destructive/90 text-destructive-foreground shadow-sm transition-colors hover:bg-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                  >
+                    <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+                  </button>
+                </div>
+                <div className="border-t border-border bg-paper px-2 py-1 text-caption text-muted-foreground tabular-nums">
+                  {formatFileSizeKb(photo.sizeBytes)} / 200 KB
+                </div>
               </div>
             ))}
           </div>

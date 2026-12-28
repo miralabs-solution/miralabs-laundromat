@@ -108,7 +108,7 @@ export function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElem
   return (
     <div
       className={cn(
-        'shrink-0 flex flex-col-reverse gap-2 border-t border-border bg-paper px-5 py-3.5 sm:flex-row sm:justify-end',
+        'shrink-0 flex flex-col gap-2 border-t border-border bg-paper px-5 py-3.5 sm:flex-row sm:justify-end',
         className
       )}
       {...props}

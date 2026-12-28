@@ -1,22 +1,36 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import { useActionState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/client';
+import { localizeMaidError } from '@/lib/maid-errors';
 import { loginMaidByPinAction, type MaidActionState } from '../actions';
 
 const INITIAL_STATE: MaidActionState = {};
 
 export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const [phone, setPhone] = useState('');
+  const [pin, setPin] = useState('');
   const [state, dispatch, isPending] = useActionState(
     loginMaidByPinAction,
     INITIAL_STATE
   );
+
+  // Clear only the PIN on failed sign-in so the maid doesn't have to re-type their phone number
+  useEffect(() => {
+    if (state.error) {
+      setPin('');
+    }
+  }, [state]);
+
+  const localizedError = state.error
+    ? localizeMaidError(state.error, locale)
+    : null;
 
   return (
     <Card className="mx-auto max-w-md">
@@ -28,14 +42,15 @@ export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) 
         {t.auth.maidLoginSubtitle}
       </p>
 
-      {state.error && (
+      {localizedError && (
         <Alert tone="error" className="mt-4">
-          {state.error}
+          {localizedError}
         </Alert>
       )}
 
       <form action={dispatch} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={nextPath} />
+
         <div>
           <label
             htmlFor="maid-phone"
@@ -49,6 +64,10 @@ export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) 
             type="tel"
             inputMode="tel"
             required
+            aria-required="true"
+            aria-invalid={Boolean(localizedError)}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
             placeholder="0891234567"
           />
         </div>
@@ -69,12 +88,22 @@ export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) 
             minLength={4}
             maxLength={6}
             required
+            aria-required="true"
+            aria-invalid={Boolean(localizedError)}
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
             placeholder="••••"
             className="text-center text-section tracking-[0.4em]"
           />
         </div>
 
-        <Button type="submit" size="lg" aria-busy={isPending} className="mt-2 w-full">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="mt-2 w-full"
+        >
           {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
           {isPending ? t.common.pleaseWait : t.auth.maidSignInButton}
         </Button>

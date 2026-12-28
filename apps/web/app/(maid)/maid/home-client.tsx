@@ -15,8 +15,6 @@ import {
   MapPin,
   MoreVertical,
   QrCode,
-  RefreshCw,
-  Trash2,
   User,
   Wallet,
   Wrench,
@@ -65,6 +63,7 @@ import {
   lookupBranchByQrAction,
   quickCheckOutAction,
 } from './actions';
+import { PhotoPreviewCard } from './_components/photo-preview-card';
 
 export interface ActiveShiftView {
   attendanceLogId: string;
@@ -546,6 +545,10 @@ export function MaidHomeClient({
     );
   };
 
+  const handleLockedCardClick = () => {
+    toast.info(t.maid.checkInRequiredToast);
+  };
+
   return (
     <div className='mx-auto max-w-lg space-y-4'>
       {notice === 'checkin_required' && !activeShift && (
@@ -703,15 +706,15 @@ export function MaidHomeClient({
         </Button>
       )}
 
-      {/* 3. 2x2 Menu Cards Grid (Locked until checked in) */}
+      {/* 3. 2-Card Menu Grid (Locked until checked in) */}
       <div className='grid grid-cols-2 gap-3 sm:gap-4'>
         {/* Card 1: Shift Report / Checklist */}
         {activeShift ? (
           <Link
             href='/maid/checklist'
-            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+            className='group flex min-h-[148px] flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-paper px-3.5 pt-5 pb-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className='flex size-12 items-center justify-center rounded-lg bg-ice text-primary-strong'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-ice text-primary-strong'>
               <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
@@ -726,14 +729,16 @@ export function MaidHomeClient({
             </div>
           </Link>
         ) : (
-          <div
+          <button
+            type='button'
             aria-disabled='true'
-            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
+            onClick={handleLockedCardClick}
+            className='relative flex min-h-[148px] w-full cursor-not-allowed flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-muted/60 px-3.5 pt-5 pb-4 text-center opacity-75 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
             <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
               <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
               <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
@@ -744,16 +749,16 @@ export function MaidHomeClient({
                 {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
-          </div>
+          </button>
         )}
 
         {/* Card 2: Report Shop / Machine Issue */}
         {activeShift ? (
           <Link
             href='/maid/report'
-            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+            className='group flex min-h-[148px] flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-paper px-3.5 pt-5 pb-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className='flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning'>
               <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
@@ -766,14 +771,16 @@ export function MaidHomeClient({
             </div>
           </Link>
         ) : (
-          <div
+          <button
+            type='button'
             aria-disabled='true'
-            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
+            onClick={handleLockedCardClick}
+            className='relative flex min-h-[148px] w-full cursor-not-allowed flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-muted/60 px-3.5 pt-5 pb-4 text-center opacity-75 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
             <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
               <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
               <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
@@ -784,7 +791,7 @@ export function MaidHomeClient({
                 {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
-          </div>
+          </button>
         )}
       </div>
 
@@ -1021,56 +1028,18 @@ export function MaidHomeClient({
                   {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Take Check-In Photo'}
                 </Button>
               ) : (
-                <div className='overflow-hidden rounded-lg border border-border bg-muted'>
-                  <div className='flex items-center justify-center bg-muted p-2'>
-                    <img
-                      src={photoPreview}
-                      alt={
-                        isTh
-                          ? 'ตัวอย่างรูปเช็กอินหน้างาน'
-                          : 'Check-in photo preview'
-                      }
-                      className='max-h-64 w-full rounded-md object-contain'
-                    />
-                  </div>
-                  <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border bg-paper px-3 py-2'>
-                    <span className='text-caption text-muted-foreground tabular-nums'>
-                      {photoSizeBytes
-                        ? `${formatFileSizeKb(photoSizeBytes)} / 200 KB`
-                        : 'WebP'}
-                    </span>
-                    <div className='flex items-center gap-2'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        disabled={Boolean(busyStep)}
-                        onClick={handleCapturePhoto}
-                      >
-                        <RefreshCw
-                          className='size-4'
-                          strokeWidth={2}
-                          aria-hidden
-                        />
-                        {isTh ? 'ถ่ายใหม่' : 'Retake'}
-                      </Button>
-                      <Button
-                        type='button'
-                        variant='destructive'
-                        size='sm'
-                        disabled={Boolean(busyStep)}
-                        onClick={handleRemovePhoto}
-                      >
-                        <Trash2
-                          className='size-4'
-                          strokeWidth={2}
-                          aria-hidden
-                        />
-                        {isTh ? 'ลบรูป' : 'Remove'}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+                <PhotoPreviewCard
+                  previewUrl={photoPreview}
+                  alt={
+                    isTh
+                      ? 'ตัวอย่างรูปเช็กอินหน้างาน'
+                      : 'Check-in photo preview'
+                  }
+                  sizeBytes={photoSizeBytes}
+                  disabled={Boolean(busyStep)}
+                  onRetake={handleCapturePhoto}
+                  onRemove={handleRemovePhoto}
+                />
               )}
             </div>
 
@@ -1166,7 +1135,7 @@ export function MaidHomeClient({
               return (
                 <DialogBody className='space-y-3'>
                   <div className='rounded-md border border-border bg-background p-4 space-y-2'>
-                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 text-supporting'>
                       <span className='text-muted-foreground'>
                         {t.common.branch}
                       </span>
@@ -1174,7 +1143,7 @@ export function MaidHomeClient({
                         {activeShift.branchName}
                       </span>
                     </div>
-                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 text-supporting'>
                       <span className='text-muted-foreground'>
                         {t.maid.checkedInAt}
                       </span>
@@ -1182,7 +1151,7 @@ export function MaidHomeClient({
                         {formatTime(activeShift.checkInAtIso, locale)}
                       </span>
                     </div>
-                    <div className='flex items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting'>
                       <span className='inline-flex items-center gap-1.5 text-muted-foreground'>
                         <Clock
                           className='size-4 text-primary-strong'
