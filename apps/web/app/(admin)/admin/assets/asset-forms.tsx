@@ -10,7 +10,14 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { getAssetStatusMeta } from '@/lib/status';
@@ -94,17 +101,21 @@ export function CreateAssetForm({
             {t.common.branch} *
           </label>
           <Select
-            id="asset-branch"
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onValueChange={setBranchId}
           >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <SelectTrigger id="asset-branch">
+              <SelectValue placeholder={t.common.branch} />
+            </SelectTrigger>
+            <SelectContent>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -152,16 +163,20 @@ export function CreateAssetForm({
             {t.assets.category} *
           </label>
           <Select
-            id="asset-category"
             name="category"
             value={category}
-            onChange={(e) => setCategory(e.target.value as AssetCategory)}
+            onValueChange={(value) => setCategory(value as AssetCategory)}
           >
-            {Object.entries(categoryLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            <SelectTrigger id="asset-category">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(categoryLabels).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -256,15 +271,15 @@ export function CreateAssetForm({
           >
             {t.common.status}
           </label>
-          <Select
-            id="asset-status"
-            name="status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="active">{t.assets.statuses.active}</option>
-            <option value="maintenance">{t.assets.statuses.under_repair}</option>
-            <option value="retired">{t.assets.statuses.retired}</option>
+          <Select name="status" value={status} onValueChange={setStatus}>
+            <SelectTrigger id="asset-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">{t.assets.statuses.active}</SelectItem>
+              <SelectItem value="maintenance">{t.assets.statuses.under_repair}</SelectItem>
+              <SelectItem value="retired">{t.assets.statuses.retired}</SelectItem>
+            </SelectContent>
           </Select>
         </div>
 
@@ -419,16 +434,20 @@ function AssetEditForm({
             {t.assets.category}
           </label>
           <Select
-            id={`${idPrefix}-category`}
             name="category"
             value={category}
-            onChange={(e) => setCategory(e.target.value as AssetCategory)}
+            onValueChange={(value) => setCategory(value as AssetCategory)}
           >
-            {Object.entries(categoryLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            <SelectTrigger id={`${idPrefix}-category`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(categoryLabels).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -439,15 +458,15 @@ function AssetEditForm({
           >
             {t.common.status}
           </label>
-          <Select
-            id={`${idPrefix}-status`}
-            name="status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="active">{t.assets.statuses.active}</option>
-            <option value="maintenance">{t.assets.statuses.under_repair}</option>
-            <option value="retired">{t.assets.statuses.retired}</option>
+          <Select name="status" value={status} onValueChange={setStatus}>
+            <SelectTrigger id={`${idPrefix}-status`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">{t.assets.statuses.active}</SelectItem>
+              <SelectItem value="maintenance">{t.assets.statuses.under_repair}</SelectItem>
+              <SelectItem value="retired">{t.assets.statuses.retired}</SelectItem>
+            </SelectContent>
           </Select>
         </div>
 

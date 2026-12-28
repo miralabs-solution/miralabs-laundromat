@@ -10,7 +10,14 @@ import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile } from '@/lib/admin-upload';
 import { getBangkokIsoDate } from '@/lib/format';
@@ -18,6 +25,8 @@ import { useI18n } from '@/lib/i18n/client';
 import { createTransactionAction, type ActionState } from '../actions';
 
 const INITIAL_STATE: ActionState = {};
+/** Radix Select forbids an empty item value, so "no linked ticket" needs a sentinel. */
+const NO_TICKET_VALUE = '__none__';
 
 const INCOME_CATEGORIES: FinanceCategory[] = [
   'coin_collection',
@@ -178,17 +187,21 @@ export function QuickAddTransactionForm({
             {t.common.branch} *
           </label>
           <Select
-            id="tx-branch"
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => handleBranchChange(e.target.value)}
+            onValueChange={handleBranchChange}
           >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <SelectTrigger id="tx-branch">
+              <SelectValue placeholder={t.common.branch} />
+            </SelectTrigger>
+            <SelectContent>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -200,13 +213,17 @@ export function QuickAddTransactionForm({
             {t.finance.type} *
           </label>
           <Select
-            id="tx-type"
             name="type"
             value={type}
-            onChange={(e) => handleTypeChange(e.target.value as TransactionType)}
+            onValueChange={(value) => handleTypeChange(value as TransactionType)}
           >
-            <option value="income">{t.finance.income}</option>
-            <option value="expense">{t.finance.expense}</option>
+            <SelectTrigger id="tx-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="income">{t.finance.income}</SelectItem>
+              <SelectItem value="expense">{t.finance.expense}</SelectItem>
+            </SelectContent>
           </Select>
         </div>
 
@@ -218,16 +235,20 @@ export function QuickAddTransactionForm({
             {t.finance.category} *
           </label>
           <Select
-            id="tx-category"
             name="category"
             value={category}
-            onChange={(e) => setCategory(e.target.value as FinanceCategory)}
+            onValueChange={(value) => setCategory(value as FinanceCategory)}
           >
-            {availableCategories.map((key) => (
-              <option key={key} value={key}>
-                {t.finance.categories[key]}
-              </option>
-            ))}
+            <SelectTrigger id="tx-category">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {availableCategories.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {t.finance.categories[key]}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -260,16 +281,24 @@ export function QuickAddTransactionForm({
             {t.finance.paymentMethodLabel}
           </label>
           <Select
-            id="tx-method"
             name="paymentMethod"
             value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            onValueChange={(value) => setPaymentMethod(value as PaymentMethod)}
           >
-            <option value="cash">{t.finance.paymentMethods.cash}</option>
-            <option value="qr_transfer">{t.finance.paymentMethods.qr_transfer}</option>
-            <option value="bank_transfer">{t.finance.paymentMethods.bank_transfer}</option>
-            <option value="card">{t.finance.paymentMethods.card}</option>
-            <option value="other">{t.finance.paymentMethods.other}</option>
+            <SelectTrigger id="tx-method">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="cash">{t.finance.paymentMethods.cash}</SelectItem>
+              <SelectItem value="qr_transfer">
+                {t.finance.paymentMethods.qr_transfer}
+              </SelectItem>
+              <SelectItem value="bank_transfer">
+                {t.finance.paymentMethods.bank_transfer}
+              </SelectItem>
+              <SelectItem value="card">{t.finance.paymentMethods.card}</SelectItem>
+              <SelectItem value="other">{t.finance.paymentMethods.other}</SelectItem>
+            </SelectContent>
           </Select>
         </div>
 
@@ -296,19 +325,25 @@ export function QuickAddTransactionForm({
           >
             {t.finance.relatedTicketLabel}
           </label>
+          <input type="hidden" name="relatedTicketId" value={relatedTicketId} />
           <Select
-            id="tx-ticket"
-            name="relatedTicketId"
-            value={relatedTicketId}
-            onChange={(e) => setRelatedTicketId(e.target.value)}
+            value={relatedTicketId || NO_TICKET_VALUE}
+            onValueChange={(value) =>
+              setRelatedTicketId(value === NO_TICKET_VALUE ? '' : value)
+            }
           >
-            <option value="">{t.finance.noneOption}</option>
-            {branchTickets.map((ticket) => (
-              <option key={ticket.id} value={ticket.id}>
-                {ticket.assetCode ? `[${ticket.assetCode}] ` : ''}
-                {ticket.title}
-              </option>
-            ))}
+            <SelectTrigger id="tx-ticket">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_TICKET_VALUE}>{t.finance.noneOption}</SelectItem>
+              {branchTickets.map((ticket) => (
+                <SelectItem key={ticket.id} value={ticket.id}>
+                  {ticket.assetCode ? `[${ticket.assetCode}] ` : ''}
+                  {ticket.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 

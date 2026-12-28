@@ -11,7 +11,14 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile, validateAdminUploadSize } from '@/lib/admin-upload';
 import { useI18n } from '@/lib/i18n/client';
@@ -22,6 +29,8 @@ import {
 } from '../actions';
 
 const INITIAL_STATE: ActionState = {};
+/** Radix Select forbids an empty item value, so "branch-level" needs a sentinel. */
+const BRANCH_LEVEL_VALUE = '__branch_level__';
 
 const DOC_TYPE_KEYS: DocumentType[] = [
   'lease',
@@ -234,17 +243,21 @@ export function UploadDocumentForm({
             {t.common.branch} *
           </label>
           <Select
-            id="doc-branch"
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => handleBranchChange(e.target.value)}
+            onValueChange={handleBranchChange}
           >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <SelectTrigger id="doc-branch">
+              <SelectValue placeholder={t.common.branch} />
+            </SelectTrigger>
+            <SelectContent>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -256,16 +269,20 @@ export function UploadDocumentForm({
             {t.docs.docType} *
           </label>
           <Select
-            id="doc-type"
             name="docType"
             value={docType}
-            onChange={(e) => setDocType(e.target.value as DocumentType)}
+            onValueChange={(value) => setDocType(value as DocumentType)}
           >
-            {DOC_TYPE_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {t.docs.types[key]}
-              </option>
-            ))}
+            <SelectTrigger id="doc-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DOC_TYPE_KEYS.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {t.docs.types[key]}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -276,18 +293,26 @@ export function UploadDocumentForm({
           >
             {t.docs.linkedAsset}
           </label>
+          <input type="hidden" name="assetId" value={assetId} />
           <Select
-            id="doc-asset"
-            name="assetId"
-            value={assetId}
-            onChange={(e) => setAssetId(e.target.value)}
+            value={assetId || BRANCH_LEVEL_VALUE}
+            onValueChange={(value) =>
+              setAssetId(value === BRANCH_LEVEL_VALUE ? '' : value)
+            }
           >
-            <option value="">{t.docs.branchLevelOption}</option>
-            {branchAssets.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} — {a.name}
-              </option>
-            ))}
+            <SelectTrigger id="doc-asset">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={BRANCH_LEVEL_VALUE}>
+                {t.docs.branchLevelOption}
+              </SelectItem>
+              {branchAssets.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.code} — {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 

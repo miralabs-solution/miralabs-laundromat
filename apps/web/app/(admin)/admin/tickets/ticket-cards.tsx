@@ -25,7 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { formatSatangToThb } from '@/lib/money';
@@ -210,16 +217,19 @@ export function AdminTicketCard({
                 {t.common.status}
               </label>
               <Select
-                id={statusSelectId}
                 name="status"
                 value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value as TicketStatus)}
-                className="w-full"
+                onValueChange={(value) => setSelectedStatus(value as TicketStatus)}
               >
-                <option value="open">{statusLabels.open}</option>
-                <option value="in_progress">{statusLabels.in_progress}</option>
-                <option value="resolved">{statusLabels.resolved}</option>
-                <option value="closed">{statusLabels.closed}</option>
+                <SelectTrigger id={statusSelectId} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="open">{statusLabels.open}</SelectItem>
+                  <SelectItem value="in_progress">{statusLabels.in_progress}</SelectItem>
+                  <SelectItem value="resolved">{statusLabels.resolved}</SelectItem>
+                  <SelectItem value="closed">{statusLabels.closed}</SelectItem>
+                </SelectContent>
               </Select>
             </div>
             <Button

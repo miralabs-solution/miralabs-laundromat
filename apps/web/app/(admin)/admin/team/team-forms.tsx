@@ -26,7 +26,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createMaidInviteAction,
@@ -93,17 +100,21 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
             {t.team.selectBranch} *
           </label>
           <Select
-            id="invite-branch"
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onValueChange={setBranchId}
           >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <SelectTrigger id="invite-branch">
+              <SelectValue placeholder={t.team.selectBranch} />
+            </SelectTrigger>
+            <SelectContent>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 

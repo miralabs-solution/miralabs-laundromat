@@ -9,7 +9,14 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createChecklistTemplateAction,
@@ -19,6 +26,8 @@ import {
 } from '../actions';
 
 const INITIAL_STATE: ActionState = {};
+/** Radix Select forbids an empty item value, so "all branches" needs a sentinel. */
+const ALL_BRANCHES_VALUE = '__all__';
 
 export function CreateChecklistForm({
   branches,
@@ -79,18 +88,24 @@ export function CreateChecklistForm({
           >
             {t.common.branch}
           </label>
+          <input type="hidden" name="branchId" value={branchId} />
           <Select
-            id="tpl-branch"
-            name="branchId"
-            value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            value={branchId || ALL_BRANCHES_VALUE}
+            onValueChange={(value) =>
+              setBranchId(value === ALL_BRANCHES_VALUE ? '' : value)
+            }
           >
-            <option value="">{t.common.allBranches}</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
+            <SelectTrigger id="tpl-branch">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_BRANCHES_VALUE}>{t.common.allBranches}</SelectItem>
+              {branches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
