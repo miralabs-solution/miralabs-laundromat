@@ -1,6 +1,7 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import Link from 'next/link';
 import type { DocumentType } from '@laundro/mod-docs';
+import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -19,16 +20,30 @@ const VALID_DOC_TYPES = new Set<DocumentType>([
   'other',
 ]);
 
+function buildDocsHref(docType?: DocumentType, assetId?: string): string {
+  const params = new URLSearchParams();
+  if (docType) params.set('docType', docType);
+  if (assetId) params.set('assetId', assetId);
+  const qs = params.toString();
+  return qs ? `/admin/documents?${qs}` : '/admin/documents';
+}
+
 export default async function AdminDocumentsPage({
   searchParams,
 }: {
   searchParams: Promise<{ docType?: string; assetId?: string }>;
 }) {
-  const [ctx, { docType, assetId }, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+  const [{ docType, assetId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
+  const activeType =
+    docType && VALID_DOC_TYPES.has(docType as DocumentType)
+      ? (docType as DocumentType)
+      : undefined;
+
+  const ctx = await requireTenantContextOrRedirect(buildDocsHref(activeType, assetId));
+  const isTh = locale === 'th';
 
   const docTypeTabs: Array<{ value?: DocumentType; label: string }> = [
     { value: undefined, label: t.common.all },
@@ -40,11 +55,6 @@ export default async function AdminDocumentsPage({
     { value: 'other', label: t.docs.types.other },
   ];
 
-  const activeType =
-    docType && VALID_DOC_TYPES.has(docType as DocumentType)
-      ? (docType as DocumentType)
-      : undefined;
-
   const [branchesResult, assetsResult, docsResult] = await Promise.all([
     container.org.listBranches(ctx),
     container.asset.listAssets(ctx),
@@ -54,9 +64,14 @@ export default async function AdminDocumentsPage({
     }),
   ]);
 
+  const forbidden =
+    docsResult.isErr() && docsResult.error.code === 'FORBIDDEN';
+  const canManageDocs = ctx.role === 'owner' || ctx.role === 'manager';
+
   const branches = branchesResult.isOk() ? branchesResult.value : [];
   const assets = assetsResult.isOk() ? assetsResult.value : [];
   const rawDocs = docsResult.isOk() ? docsResult.value : [];
+  const filteredAsset = assetId ? assets.find((a) => a.id === assetId) : undefined;
 
   const now = Date.now();
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -79,108 +94,166 @@ export default async function AdminDocumentsPage({
         <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
       </div>
 
-      {branches.length > 0 && (
-        <UploadDocumentForm branches={branches} assets={assets} />
-      )}
+      {forbidden ? (
+        <Alert
+          tone="warning"
+          title={isTh ? 'ไม่มีสิทธิ์เข้าถึงคลังเอกสาร' : 'Permission required'}
+        >
+          {isTh
+            ? 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงเอกสารในคลังนี้'
+            : 'Your account does not have permission to access this document vault.'}
+        </Alert>
+      ) : (
+        <>
+          {branchesResult.isErr() ? (
+            <Alert tone="error">
+              {isTh
+                ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
+                : branchesResult.error.message}
+            </Alert>
+          ) : canManageDocs && branches.length === 0 ? (
+            <Card className="text-center">
+              <p className="text-body font-semibold text-foreground">
+                {t.branches.noBranchesYet}
+              </p>
+              <Link
+                href="/admin/branches"
+                className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+              >
+                {t.branches.title}
+              </Link>
+            </Card>
+          ) : (
+            canManageDocs &&
+            branches.length > 0 && (
+              <UploadDocumentForm branches={branches} assets={assets} />
+            )
+          )}
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {docTypeTabs.map((tab) => {
-          const isCurrent = activeType === tab.value;
-          const href = tab.value
-            ? `/admin/documents?docType=${tab.value}`
-            : '/admin/documents';
-          return (
-            <Link
-              key={tab.value ?? 'all'}
-              href={href}
-              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
-                isCurrent
-                  ? 'bg-primary text-primary-foreground'
-                  : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Document List */}
-      <Card>
-        <h2 className="text-section text-foreground">{t.docs.title}</h2>
-        {docs.length === 0 ? (
-          <p className="mt-4 text-supporting text-muted-foreground">{t.docs.noDocs}</p>
-        ) : (
-          <div className="mt-4 divide-y divide-border">
-            {docs.map((doc) => {
-              const expTime = doc.expiresAt?.getTime();
-              const isExpired = expTime !== undefined && expTime < now;
-              const isExpiringSoon =
-                expTime !== undefined && expTime >= now && expTime <= now + thirtyDaysMs;
-              const typeLabel =
-                t.docs.types[doc.docType as keyof typeof t.docs.types] ??
-                doc.docType.replace('_', ' ');
-
+          {/* Filter Bar */}
+          <nav
+            aria-label={t.docs.docType}
+            className="flex flex-wrap items-center gap-2"
+          >
+            {docTypeTabs.map((tab) => {
+              const isCurrent = activeType === tab.value;
+              const href = buildDocsHref(tab.value, assetId);
               return (
-                <div
-                  key={doc.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                <Link
+                  key={tab.value ?? 'all'}
+                  href={href}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
+                    isCurrent
+                      ? 'bg-primary text-primary-foreground'
+                      : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
+                  }`}
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-neutral-soft px-2.5 py-0.5 text-caption font-semibold text-neutral">
-                        {typeLabel}
-                      </span>
-                      <p className="text-body font-semibold text-foreground">{doc.title}</p>
-                      {isExpired && (
-                        <StatusBadge
-                          status={{
-                            label: t.dashboard.expired,
-                            tone: 'error',
-                            icon: 'error',
-                          }}
-                        />
-                      )}
-                      {isExpiringSoon && (
-                        <StatusBadge
-                          status={{
-                            label: locale === 'th' ? 'ใกล้หมดอายุ' : 'Expiring Soon',
-                            tone: 'warning',
-                            icon: 'alert',
-                          }}
-                        />
-                      )}
-                    </div>
-                    <p className="mt-1 text-caption text-muted-foreground">
-                      {doc.branchName}
-                      {doc.assetCode ? ` • ${doc.assetCode} (${doc.assetName})` : ''}
-                      {doc.expiresAt
-                        ? ` • ${t.dashboard.expiresOn} ${formatDate(doc.expiresAt, locale)}`
-                        : ''}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {doc.signedUrl && (
-                      <a
-                        href={doc.signedUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={buttonClasses({ variant: 'outline', size: 'sm' })}
-                      >
-                        <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
-                        {t.docs.openFile}
-                      </a>
-                    )}
-                    <DeleteDocumentButton documentId={doc.id} title={doc.title} />
-                  </div>
-                </div>
+                  {tab.label}
+                </Link>
               );
             })}
-          </div>
-        )}
-      </Card>
+
+            {assetId && (
+              <Link
+                href={buildDocsHref(activeType, undefined)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary bg-ice px-3.5 text-supporting font-semibold text-primary-strong hover:bg-ice/80"
+              >
+                <span>
+                  {filteredAsset
+                    ? `${filteredAsset.code} — ${filteredAsset.name}`
+                    : t.docs.linkedAsset}
+                </span>
+                <X className="size-4" strokeWidth={2} aria-hidden />
+              </Link>
+            )}
+          </nav>
+
+          {/* Document List */}
+          <Card>
+            <h2 className="text-section text-foreground">{t.docs.listTitle}</h2>
+            {docsResult.isErr() ? (
+              <Alert tone="error" className="mt-4">
+                {isTh
+                  ? 'ไม่สามารถโหลดรายการเอกสารได้ กรุณาลองใหม่อีกครั้ง'
+                  : docsResult.error.message}
+              </Alert>
+            ) : docs.length === 0 ? (
+              <p className="mt-4 text-supporting text-muted-foreground">{t.docs.noDocs}</p>
+            ) : (
+              <div className="mt-4 divide-y divide-border">
+                {docs.map((doc) => {
+                  const expTime = doc.expiresAt?.getTime();
+                  const isExpired = expTime !== undefined && expTime < now;
+                  const isExpiringSoon =
+                    expTime !== undefined && expTime >= now && expTime <= now + thirtyDaysMs;
+                  const typeLabel =
+                    t.docs.types[doc.docType as keyof typeof t.docs.types] ??
+                    doc.docType.replace('_', ' ');
+
+                  return (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-neutral-soft px-2.5 py-0.5 text-caption font-semibold text-neutral">
+                            {typeLabel}
+                          </span>
+                          <p className="text-body font-semibold text-foreground">{doc.title}</p>
+                          {isExpired && (
+                            <StatusBadge
+                              status={{
+                                label: t.dashboard.expired,
+                                tone: 'error',
+                                icon: 'error',
+                              }}
+                            />
+                          )}
+                          {isExpiringSoon && (
+                            <StatusBadge
+                              status={{
+                                label: t.docs.expiringSoon,
+                                tone: 'warning',
+                                icon: 'alert',
+                              }}
+                            />
+                          )}
+                        </div>
+                        <p className="mt-1 text-caption text-muted-foreground">
+                          {doc.branchName}
+                          {doc.assetCode ? ` • ${doc.assetCode} (${doc.assetName})` : ''}
+                          {doc.expiresAt
+                            ? ` • ${t.dashboard.expiresOn} ${formatDate(doc.expiresAt, locale)}`
+                            : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {doc.signedUrl && (
+                          <a
+                            href={doc.signedUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={buttonClasses({ variant: 'outline', size: 'sm' })}
+                          >
+                            <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
+                            {t.docs.openFile}
+                          </a>
+                        )}
+                        {canManageDocs && (
+                          <DeleteDocumentButton documentId={doc.id} title={doc.title} />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        </>
+      )}
     </div>
   );
 }

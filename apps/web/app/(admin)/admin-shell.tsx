@@ -1,5 +1,6 @@
 'use client';
 
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Building2,
   ClipboardCheck,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { SignOutButton } from '@/components/sign-out-button';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/lib/i18n';
@@ -31,6 +32,7 @@ interface NavItem {
   labelKey: keyof Omit<Dictionary['nav'], 'groups'>;
   Icon: ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>;
   exact?: boolean;
+  roles?: ReadonlyArray<string>;
 }
 
 interface NavGroup {
@@ -53,17 +55,37 @@ const NAV_GROUPS: NavGroup[] = [
   {
     groupKey: 'operations',
     items: [
-      { href: '/admin/branches', labelKey: 'branches', Icon: Building2 },
+      {
+        href: '/admin/branches',
+        labelKey: 'branches',
+        Icon: Building2,
+        roles: ['owner', 'manager'],
+      },
       { href: '/admin/assets', labelKey: 'assets', Icon: WashingMachine },
-      { href: '/admin/checklists', labelKey: 'checklists', Icon: ClipboardCheck },
+      {
+        href: '/admin/checklists',
+        labelKey: 'checklists',
+        Icon: ClipboardCheck,
+        roles: ['owner', 'manager'],
+      },
       { href: '/admin/tickets', labelKey: 'tickets', Icon: Wrench },
     ],
   },
   {
     groupKey: 'management',
     items: [
-      { href: '/admin/team', labelKey: 'team', Icon: Users },
-      { href: '/admin/finance', labelKey: 'finance', Icon: Wallet },
+      {
+        href: '/admin/team',
+        labelKey: 'team',
+        Icon: Users,
+        roles: ['owner', 'manager'],
+      },
+      {
+        href: '/admin/finance',
+        labelKey: 'finance',
+        Icon: Wallet,
+        roles: ['owner', 'manager'],
+      },
       { href: '/admin/documents', labelKey: 'documents', Icon: FileText },
     ],
   },
@@ -87,12 +109,29 @@ function getCurrentPageLabel(pathname: string, t: Dictionary): string {
   return t.common.ownerConsole;
 }
 
+function getLocalizedRole(role: string | undefined, t: Dictionary): string {
+  switch (role) {
+    case 'owner':
+      return t.common.owner;
+    case 'manager':
+      return t.common.manager;
+    case 'technician':
+      return t.common.technician;
+    case 'maid':
+      return t.common.maid;
+    default:
+      return t.common.owner;
+  }
+}
+
 export function AdminShell({
   user,
+  hasTenant = true,
   signOutAction,
   children,
 }: {
   user: AdminShellUser;
+  hasTenant?: boolean;
   signOutAction: () => Promise<void>;
   children: ReactNode;
 }) {
@@ -100,43 +139,82 @@ export function AdminShell({
   const { t } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Always close mobile drawer on route navigation
   useEffect(() => {
-    if (!mobileOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    setMobileOpen(false);
+  }, [pathname]);
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileOpen]);
+  const visibleNavGroups = useMemo(() => {
+    const role = user.role;
+    return NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.roles || !role || item.roles.includes(role)
+      ),
+    })).filter((group) => group.items.length > 0);
+  }, [user.role]);
 
   const displayLabel = user.displayName || user.email || t.common.owner;
   const secondaryLabel =
-    user.displayName && user.email ? user.email : user.role ?? t.common.owner;
+    user.displayName && user.email
+      ? user.email
+      : getLocalizedRole(user.role, t);
   const initial = displayLabel.trim().charAt(0).toUpperCase() || 'O';
-  const currentTitle = getCurrentPageLabel(pathname, t);
+  const currentTitle = hasTenant
+    ? getCurrentPageLabel(pathname, t)
+    : t.branches.orgSetupTitle;
+
+  // Onboarding shell before an organization exists: hide sidebar nav to prevent navigating to org-required pages
+  if (!hasTenant) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-paper px-4 sm:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <WashingMachine className="size-5" strokeWidth={2} aria-hidden />
+            </span>
+            <span className="truncate text-body font-semibold text-foreground" translate="no">
+              MiraLabs Laundry
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <LanguageSwitcher compact />
+            <SignOutButton signOutAction={signOutAction} />
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:p-0">
+          {children}
+        </main>
+
+        <footer className="py-4 text-center text-caption text-muted-foreground print:hidden">
+          Powered by{' '}
+          <span className="font-semibold text-foreground" translate="no">
+            MiraLabs Solution
+          </span>
+        </footer>
+      </div>
+    );
+  }
 
   const sidebarContent = (
     <div className="flex h-full max-h-dvh flex-col overflow-hidden bg-paper">
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
         <Link
           href="/admin"
           onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-2.5"
+          className="flex min-w-0 items-center gap-2.5"
         >
-          <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <WashingMachine className="size-5" strokeWidth={2} aria-hidden />
           </span>
-          <div className="leading-tight">
-            <div className="text-supporting font-semibold text-foreground" translate="no">
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-supporting font-semibold text-foreground" translate="no">
               MiraLabs Laundry
             </div>
-            <div className="text-caption text-muted-foreground">{t.common.ownerConsole}</div>
+            <div className="truncate text-caption text-muted-foreground">
+              {t.common.ownerConsole}
+            </div>
           </div>
         </Link>
 
@@ -153,9 +231,9 @@ export function AdminShell({
 
       <nav
         className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
-        aria-label="Admin navigation"
+        aria-label={t.common.ownerConsole}
       >
-        {NAV_GROUPS.map((group) => (
+        {visibleNavGroups.map((group) => (
           <div key={group.groupKey}>
             <div className="mb-1 px-3 text-caption font-semibold text-muted-foreground">
               {t.nav.groups[group.groupKey]}
@@ -225,40 +303,42 @@ export function AdminShell({
         {sidebarContent}
       </aside>
 
-      {/* Mobile slide-over drawer */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 flex h-dvh max-h-dvh overflow-hidden overscroll-none lg:hidden print:hidden"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="fixed inset-0 touch-none bg-foreground/30 backdrop-blur-[1px]"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 h-dvh max-h-dvh w-64 max-w-[85vw] overflow-hidden border-r border-border bg-paper shadow-(--shadow-floating)">
+      {/* Mobile slide-over drawer powered by Radix Dialog (focus trap, Escape, scroll lock) */}
+      <DialogPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-foreground/35 backdrop-blur-[1px] lg:hidden print:hidden" />
+          <DialogPrimitive.Content
+            id="admin-mobile-nav"
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-40 h-dvh max-h-dvh w-64 max-w-[85vw] overflow-hidden border-r border-border bg-paper shadow-(--shadow-floating) focus:outline-none lg:hidden print:hidden"
+          >
+            <DialogPrimitive.Title className="sr-only">
+              {t.common.ownerConsole}
+            </DialogPrimitive.Title>
             {sidebarContent}
-          </aside>
-        </div>
-      )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
 
       {/* Right column: shared top bar (desktop + mobile) + page content */}
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:pl-60 print:pl-0">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-paper px-4 sm:px-6 print:hidden">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-paper px-3 sm:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setMobileOpen(true)}
               className="lg:hidden"
               aria-label={t.common.openMenu}
+              aria-expanded={mobileOpen}
+              aria-controls="admin-mobile-nav"
             >
               <Menu className="size-5" strokeWidth={2} aria-hidden />
             </Button>
             <span className="truncate text-section text-foreground">{currentTitle}</span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <LanguageSwitcher compact />
             <SignOutButton signOutAction={signOutAction} />
           </div>

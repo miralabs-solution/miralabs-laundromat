@@ -1,20 +1,19 @@
-import { Camera, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { Alert } from '@/components/ui/alert';
+import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import {
-  deleteChecklistTemplateAction,
-  toggleChecklistTemplateAction,
-} from '../actions';
-import { CreateChecklistForm } from './checklist-forms';
+import { ChecklistTemplateRow, CreateChecklistForm } from './checklist-forms';
 
 export default async function ChecklistsPage() {
   const [ctx, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+    requireTenantContextOrRedirect('/admin/checklists'),
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
+  const canManageChecklists = ctx.role === 'owner' || ctx.role === 'manager';
 
   const [branchesResult, templatesResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -35,78 +34,62 @@ export default async function ChecklistsPage() {
         </p>
       </div>
 
-      <CreateChecklistForm branches={branches} />
+      {!canManageChecklists ? (
+        <Alert
+          tone="info"
+          title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+        >
+          {isTh
+            ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่ม แก้ไข หรือลบแม่แบบเช็กลิสต์ได้'
+            : 'Only owners or managers can add, edit, or delete checklist templates.'}
+        </Alert>
+      ) : branchesResult.isErr() ? (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
+            : branchesResult.error.message}
+        </Alert>
+      ) : branches.length === 0 ? (
+        <Card className="text-center">
+          <p className="text-body font-semibold text-foreground">
+            {t.branches.noBranchesYet}
+          </p>
+          <Link
+            href="/admin/branches"
+            className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+          >
+            {t.branches.title}
+          </Link>
+        </Card>
+      ) : (
+        <CreateChecklistForm branches={branches} />
+      )}
 
       <Card>
-        <h2 className="text-section text-foreground">{t.checklists.title}</h2>
-        {templates.length === 0 ? (
+        <h2 className="text-section text-foreground">{t.checklists.listTitle}</h2>
+        {templatesResult.isErr() ? (
+          <Alert tone="error" className="mt-4">
+            {isTh
+              ? 'ไม่สามารถโหลดแม่แบบเช็กลิสต์ได้ กรุณาลองใหม่อีกครั้ง'
+              : templatesResult.error.message}
+          </Alert>
+        ) : templates.length === 0 ? (
           <p className="mt-3 text-supporting text-muted-foreground">
             {t.checklists.noItems}
           </p>
         ) : (
           <div className="mt-4 divide-y divide-border">
             {templates.map((tpl) => (
-              <div
+              <ChecklistTemplateRow
                 key={tpl.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-caption tabular-nums text-muted-foreground">
-                      #{tpl.sortOrder}
-                    </span>
-                    <p
-                      className={`text-body font-semibold ${
-                        tpl.isActive
-                          ? 'text-foreground'
-                          : 'text-muted-foreground line-through'
-                      }`}
-                    >
-                      {tpl.title}
-                    </p>
-                    {tpl.requiresPhoto && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-0.5 text-caption font-semibold text-warning">
-                        <Camera className="size-3.5" strokeWidth={2} aria-hidden />
-                        {t.checklists.photoRequiredBadge}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-caption text-muted-foreground">
-                    {t.common.branch}:{' '}
-                    {tpl.branchId
-                      ? branchNameById.get(tpl.branchId) ?? t.common.branch
-                      : t.common.allBranches}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <form action={toggleChecklistTemplateAction}>
-                    <input type="hidden" name="templateId" value={tpl.id} />
-                    <input
-                      type="hidden"
-                      name="nextActive"
-                      value={tpl.isActive ? 'false' : 'true'}
-                    />
-                    <Button type="submit" variant="outline" size="sm">
-                      {tpl.isActive
-                        ? locale === 'th'
-                          ? 'ปิดใช้งาน'
-                          : 'Disable'
-                        : locale === 'th'
-                          ? 'เปิดใช้งาน'
-                          : 'Enable'}
-                    </Button>
-                  </form>
-
-                  <form action={deleteChecklistTemplateAction}>
-                    <input type="hidden" name="templateId" value={tpl.id} />
-                    <Button type="submit" variant="ghost" size="sm" className="text-error">
-                      <Trash2 className="size-4" strokeWidth={2} aria-hidden />
-                      {t.common.delete}
-                    </Button>
-                  </form>
-                </div>
-              </div>
+                template={tpl}
+                branchLabel={
+                  tpl.branchId
+                    ? branchNameById.get(tpl.branchId) ?? t.common.branch
+                    : t.common.allBranches
+                }
+                canEdit={canManageChecklists}
+              />
             ))}
           </div>
         )}

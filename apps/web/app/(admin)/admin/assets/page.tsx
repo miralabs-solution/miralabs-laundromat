@@ -1,5 +1,6 @@
 import { Printer } from 'lucide-react';
 import Link from 'next/link';
+import { Alert } from '@/components/ui/alert';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
@@ -12,11 +13,16 @@ export default async function AssetsPage({
 }: {
   searchParams: Promise<{ branchId?: string }>;
 }) {
-  const [ctx, { branchId }, { t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+  const [{ branchId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
+  const nextPath = branchId
+    ? `/admin/assets?branchId=${encodeURIComponent(branchId)}`
+    : '/admin/assets';
+  const ctx = await requireTenantContextOrRedirect(nextPath);
+  const canManageAssets = ctx.role === 'owner' || ctx.role === 'manager';
+  const isTh = locale === 'th';
 
   const [branchesResult, assetsResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -48,23 +54,35 @@ export default async function AssetsPage({
         )}
       </div>
 
-      {branches.length === 0 ? (
+      {branchesResult.isErr() ? (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดข้อมูลสาขาได้ กรุณาลองใหม่อีกครั้ง'
+            : branchesResult.error.message}
+        </Alert>
+      ) : branches.length === 0 ? (
         <Card className="text-center">
           <p className="text-body font-semibold text-foreground">
             {t.branches.noBranchesYet}
           </p>
-          <Link
-            href="/admin/branches"
-            className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
-          >
-            {t.branches.title}
-          </Link>
+          {canManageAssets && (
+            <Link
+              href="/admin/branches"
+              className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+            >
+              {t.branches.title}
+            </Link>
+          )}
         </Card>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label={t.common.branch}
+            className="flex flex-wrap items-center gap-2"
+          >
             <Link
               href="/admin/assets"
+              aria-current={!branchId ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 !branchId
                   ? 'bg-primary text-primary-foreground'
@@ -77,6 +95,7 @@ export default async function AssetsPage({
               <Link
                 key={b.id}
                 href={`/admin/assets?branchId=${b.id}`}
+                aria-current={branchId === b.id ? 'page' : undefined}
                 className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                   branchId === b.id
                     ? 'bg-primary text-primary-foreground'
@@ -86,25 +105,45 @@ export default async function AssetsPage({
                 {b.name}
               </Link>
             ))}
-          </div>
+          </nav>
 
-          <CreateAssetForm branches={branches} defaultBranchId={branchId} />
+          {canManageAssets ? (
+            <CreateAssetForm branches={branches} defaultBranchId={branchId} />
+          ) : (
+            <Alert
+              tone="info"
+              title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+            >
+              {isTh
+                ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่ม แก้ไข หรือลบเครื่องและอุปกรณ์ได้'
+                : 'Only owners or managers can add, edit, or delete machines and assets.'}
+            </Alert>
+          )}
 
-          <section className="space-y-4">
-            {assets.length === 0 ? (
-              <Card className="border-dashed text-center">
-                <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
-              </Card>
-            ) : (
-              assets.map((asset) => (
-                <AssetCard
-                  key={asset.id}
-                  asset={asset}
-                  branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
-                />
-              ))
-            )}
-          </section>
+          {assetsResult.isErr() ? (
+            <Alert tone="error">
+              {isTh
+                ? 'ไม่สามารถโหลดรายการเครื่องและอุปกรณ์ได้ กรุณาลองใหม่อีกครั้ง'
+                : assetsResult.error.message}
+            </Alert>
+          ) : (
+            <section className="space-y-4">
+              {assets.length === 0 ? (
+                <Card className="border-dashed text-center">
+                  <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
+                </Card>
+              ) : (
+                assets.map((asset) => (
+                  <AssetCard
+                    key={asset.id}
+                    asset={asset}
+                    branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
+                    canEdit={canManageAssets}
+                  />
+                ))
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

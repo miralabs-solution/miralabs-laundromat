@@ -1,8 +1,9 @@
 'use client';
 
 import imageCompression from 'browser-image-compression';
-import { Loader2, Trash2, Upload } from 'lucide-react';
-import { useActionState, useRef, useState } from 'react';
+import { CheckCircle2, FileText, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { Asset } from '@laundro/mod-asset';
 import type { DocumentType } from '@laundro/mod-docs';
 import type { Branch } from '@laundro/mod-org';
@@ -11,6 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select } from '@/components/ui/input';
+import { localizeAdminError } from '@/lib/admin-errors';
+import { uploadAdminFile, validateAdminUploadSize } from '@/lib/admin-upload';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createDocumentAction,
@@ -38,30 +41,59 @@ export function DeleteDocumentButton({
 }) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const formRef = useRef<HTMLFormElement>(null);
+  const [isPending, setIsPending] = useState(false);
+
+  const handleDelete = async () => {
+    setIsPending(true);
+    try {
+      const res = await deleteDocumentAction(documentId);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          res.success ?? (isTh ? 'ลบเอกสารเรียบร้อยแล้ว' : 'Document deleted.')
+        );
+      }
+    } catch {
+      toast.error(
+        isTh ? 'ไม่สามารถลบเอกสารได้ กรุณาลองใหม่' : 'Failed to delete document.'
+      );
+    } finally {
+      setIsPending(false);
+    }
+  };
 
   return (
-    <form ref={formRef} action={deleteDocumentAction}>
-      <input type="hidden" name="documentId" value={documentId} />
-      <ConfirmDialog
-        destructive
-        title={isTh ? 'ยืนยันลบเอกสารนี้?' : 'Delete this document?'}
-        description={
-          isTh
-            ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
-            : `Delete "${title}" from the document vault? This action cannot be undone.`
-        }
-        confirmLabel={t.common.delete}
-        cancelLabel={t.common.cancel}
-        onConfirm={() => formRef.current?.requestSubmit()}
-        trigger={
-          <Button type="button" variant="ghost" size="sm" className="text-error">
+    <ConfirmDialog
+      destructive
+      title={t.docs.deleteConfirmTitle}
+      description={
+        isTh
+          ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
+          : `Delete "${title}" from the document vault? This action cannot be undone.`
+      }
+      confirmLabel={t.common.delete}
+      cancelLabel={t.common.cancel}
+      pending={isPending}
+      onConfirm={handleDelete}
+      trigger={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="border-error/30 text-error hover:bg-error-soft hover:text-error"
+        >
+          {isPending ? (
+            <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+          ) : (
             <Trash2 className="size-4" strokeWidth={2} aria-hidden />
-            {t.common.delete}
-          </Button>
-        }
-      />
-    </form>
+          )}
+          {t.common.delete}
+        </Button>
+      }
+    />
   );
 }
 
@@ -73,27 +105,83 @@ export function UploadDocumentForm({
   assets: Asset[];
 }) {
   const { locale, t } = useI18n();
-  const isTh = locale === 'th';
   const [state, dispatch, isPending] = useActionState(
     createDocumentAction,
     INITIAL_STATE
   );
   const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
+  const [docType, setDocType] = useState<DocumentType>('warranty');
+  const [assetId, setAssetId] = useState('');
+  const [title, setTitle] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [fileKey, setFileKey] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const branchAssets = assets.filter((a) => a.branchId === branchId);
+
+  const clearUploadedFile = () => {
+    setFileKey('');
+    setUploadedFileName(null);
+    setUploadError(null);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    if (state.error) {
+      toast.error(state.error);
+    }
+    if (state.success) {
+      setTitle('');
+      setExpiresAt('');
+      setAssetId('');
+      clearUploadedFile();
+      toast.success(state.success);
+    }
+  }, [state]);
+
+  const handleBranchChange = (nextBranchId: string) => {
+    setBranchId(nextBranchId);
+    setAssetId('');
+    clearUploadedFile();
+  };
 
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
     setUploadError(null);
+
+    const isImage = file.type.startsWith('image/');
+    if (!isImage) {
+      const sizeError = validateAdminUploadSize(file.size, locale);
+      if (sizeError) {
+        clearUploadedFile();
+        setUploadError(sizeError);
+        toast.error(sizeError);
+        return;
+      }
+    }
+
     setUploading(true);
     try {
       let fileToUpload: Blob = file;
       let filename = file.name;
 
-      if (file.type.startsWith('image/')) {
+      if (isImage) {
         fileToUpload = await imageCompression(file, {
           maxSizeMB: 0.2,
           maxWidthOrHeight: 1280,
@@ -104,19 +192,28 @@ export function UploadDocumentForm({
         filename = 'document.webp';
       }
 
-      const form = new FormData();
-      form.append('file', fileToUpload, filename);
-      form.append('branchId', branchId || branches[0]?.id || '');
-      form.append('module', 'docs');
-
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { fileKey?: string; error?: string };
-      if (!res.ok || !data.fileKey) {
-        throw new Error(data.error ?? 'File upload failed.');
-      }
-      setFileKey(data.fileKey);
+      const uploadedKey = await uploadAdminFile({
+        file: fileToUpload,
+        filename,
+        branchId: branchId || branches[0]?.id || '',
+        module: 'docs',
+        locale,
+        translateError: localizeAdminError,
+      });
+      setFileKey(uploadedKey);
+      setUploadedFileName(file.name);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return isImage ? URL.createObjectURL(fileToUpload) : null;
+      });
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'File upload failed.');
+      clearUploadedFile();
+      const msg =
+        err instanceof Error
+          ? err.message
+          : localizeAdminError(err, locale);
+      setUploadError(msg);
+      toast.error(msg);
     } finally {
       setUploading(false);
     }
@@ -125,20 +222,8 @@ export function UploadDocumentForm({
   return (
     <Card>
       <h2 className="text-section text-foreground">{t.docs.uploadTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
 
-      {(state.error || uploadError) && (
-        <Alert tone="error" className="mt-4">
-          {state.error ?? uploadError}
-        </Alert>
-      )}
-      {state.success && (
-        <Alert tone="success" className="mt-4">
-          {state.success}
-        </Alert>
-      )}
-
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <input type="hidden" name="fileKey" value={fileKey} />
 
         <div>
@@ -153,7 +238,7 @@ export function UploadDocumentForm({
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onChange={(e) => handleBranchChange(e.target.value)}
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -170,7 +255,12 @@ export function UploadDocumentForm({
           >
             {t.docs.docType} *
           </label>
-          <Select id="doc-type" name="docType" defaultValue="warranty">
+          <Select
+            id="doc-type"
+            name="docType"
+            value={docType}
+            onChange={(e) => setDocType(e.target.value as DocumentType)}
+          >
             {DOC_TYPE_KEYS.map((key) => (
               <option key={key} value={key}>
                 {t.docs.types[key]}
@@ -186,8 +276,13 @@ export function UploadDocumentForm({
           >
             {t.docs.linkedAsset}
           </label>
-          <Select id="doc-asset" name="assetId" defaultValue="">
-            <option value="">{isTh ? 'ไม่ระบุ (ระดับสาขา)' : 'None (Branch-level)'}</option>
+          <Select
+            id="doc-asset"
+            name="assetId"
+            value={assetId}
+            onChange={(e) => setAssetId(e.target.value)}
+          >
+            <option value="">{t.docs.branchLevelOption}</option>
             {branchAssets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} — {a.name}
@@ -208,11 +303,9 @@ export function UploadDocumentForm({
             name="title"
             type="text"
             required
-            placeholder={
-              isTh
-                ? 'เช่น สัญญาเช่าร้าน สาขาสุขุมวิท 71 (2568-2571)'
-                : 'Sukhumvit 71 Shop Lease Agreement (2025-2028)'
-            }
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t.docs.docTitlePlaceholder}
           />
         </div>
 
@@ -223,7 +316,13 @@ export function UploadDocumentForm({
           >
             {t.docs.expiresAt}
           </label>
-          <Input id="doc-expiry" name="expiresAt" type="date" />
+          <Input
+            id="doc-expiry"
+            name="expiresAt"
+            type="date"
+            value={expiresAt}
+            onChange={(e) => setExpiresAt(e.target.value)}
+          />
         </div>
 
         <div className="sm:col-span-2">
@@ -234,25 +333,61 @@ export function UploadDocumentForm({
             {t.docs.fileLabel} *
           </label>
           <Input
+            ref={fileInputRef}
             id="doc-file"
             type="file"
             accept="application/pdf,image/*"
-            disabled={uploading}
+            disabled={uploading || isPending}
             onChange={(e) => void handleFileChange(e.target.files?.[0])}
             className="py-2.5 text-supporting"
           />
           {fileKey && (
-            <p className="mt-1 text-caption font-semibold text-success">
-              {isTh ? 'อัปโหลดไฟล์เรียบร้อย ✓' : 'File uploaded to private vault ✓'}
-            </p>
+            <div className="mt-2 flex items-center gap-2.5 rounded-md border border-border bg-success-soft p-2">
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={uploadedFileName ?? t.docs.fileLabel}
+                  className="size-10 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <span className="flex size-10 shrink-0 items-center justify-center rounded bg-paper text-primary">
+                  <FileText className="size-5" strokeWidth={2} aria-hidden />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="inline-flex items-center gap-1 text-caption font-semibold text-success">
+                  <CheckCircle2 className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
+                  {t.docs.fileUploaded}
+                </p>
+                {uploadedFileName && (
+                  <p className="truncate text-caption text-muted-foreground">
+                    {uploadedFileName}
+                  </p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={clearUploadedFile}
+                aria-label={t.docs.removeFile}
+                className="size-11"
+              >
+                <X className="size-4" strokeWidth={2} aria-hidden />
+              </Button>
+            </div>
           )}
         </div>
 
-        <div className="flex items-end">
+        <div className="flex flex-col justify-end gap-2">
+          {(state.error || uploadError) && (
+            <Alert tone="error">{state.error ?? uploadError}</Alert>
+          )}
           <Button
             type="submit"
-            disabled={uploading || !fileKey}
+            disabled={isPending || uploading || !fileKey}
             aria-busy={isPending || uploading}
+            aria-describedby={!fileKey ? 'doc-upload-first-hint' : undefined}
             className="w-full"
           >
             {isPending || uploading ? (
@@ -266,6 +401,11 @@ export function UploadDocumentForm({
                 ? t.common.saving
                 : t.docs.uploadButton}
           </Button>
+          {!fileKey && !uploading && (
+            <p id="doc-upload-first-hint" className="text-caption text-muted-foreground">
+              {t.docs.uploadFirstHint}
+            </p>
+          )}
         </div>
       </form>
     </Card>

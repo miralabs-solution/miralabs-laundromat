@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,9 +15,14 @@ import {
 
 const INITIAL_STATE: ActionState = {};
 
-export function OwnerAuthForm() {
+export function OwnerAuthForm({ nextPath = '/admin' }: { nextPath?: string }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [displayName, setDisplayName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
   const [signInState, signInDispatch, signInPending] = useActionState(
     signInOwnerAction,
     INITIAL_STATE
@@ -29,6 +34,13 @@ export function OwnerAuthForm() {
 
   const state = mode === 'signin' ? signInState : signUpState;
   const isPending = mode === 'signin' ? signInPending : signUpPending;
+  const hasError = Boolean(state.error);
+
+  useEffect(() => {
+    if (signUpState.success) {
+      setPassword('');
+    }
+  }, [signUpState]);
 
   return (
     <Card className="mx-auto max-w-md">
@@ -47,6 +59,8 @@ export function OwnerAuthForm() {
       <div className="mb-6 grid grid-cols-2 rounded-md bg-muted p-1">
         <button
           type="button"
+          disabled={isPending}
+          aria-pressed={mode === 'signin'}
           onClick={() => setMode('signin')}
           className={`min-h-[44px] rounded-md text-supporting font-semibold transition-colors duration-150 ${
             mode === 'signin'
@@ -58,6 +72,8 @@ export function OwnerAuthForm() {
         </button>
         <button
           type="button"
+          disabled={isPending}
+          aria-pressed={mode === 'signup'}
           onClick={() => setMode('signup')}
           className={`min-h-[44px] rounded-md text-supporting font-semibold transition-colors duration-150 ${
             mode === 'signup'
@@ -85,6 +101,8 @@ export function OwnerAuthForm() {
         action={mode === 'signin' ? signInDispatch : signUpDispatch}
         className="space-y-4"
       >
+        <input type="hidden" name="next" value={nextPath} />
+
         {mode === 'signup' && (
           <>
             <div>
@@ -99,7 +117,11 @@ export function OwnerAuthForm() {
                 name="displayName"
                 type="text"
                 required
-                placeholder="Somchai Jaidee"
+                autoComplete="name"
+                aria-invalid={hasError || undefined}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={t.auth.namePlaceholder}
               />
             </div>
             <div>
@@ -114,7 +136,11 @@ export function OwnerAuthForm() {
                 name="phone"
                 type="tel"
                 required
-                placeholder="0812345678"
+                autoComplete="tel"
+                aria-invalid={hasError || undefined}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={t.auth.phonePlaceholder}
               />
             </div>
           </>
@@ -133,7 +159,10 @@ export function OwnerAuthForm() {
             type="email"
             required
             autoComplete="email"
-            placeholder="owner@laundromat.co"
+            aria-invalid={hasError || undefined}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder={t.auth.emailPlaceholder}
           />
         </div>
 
@@ -151,6 +180,9 @@ export function OwnerAuthForm() {
             required
             minLength={8}
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+            aria-invalid={hasError || undefined}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             placeholder={t.auth.passwordPlaceholder}
           />
         </div>
@@ -158,6 +190,7 @@ export function OwnerAuthForm() {
         <Button
           type="submit"
           size="lg"
+          disabled={isPending}
           aria-busy={isPending}
           className="mt-2 w-full"
         >

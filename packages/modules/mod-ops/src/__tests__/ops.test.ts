@@ -97,6 +97,7 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
       findBranchNameById: vi.fn(async () => branchA.name),
       findOpenAttendanceForUser: vi.fn(async () => null),
       findAttendanceById: vi.fn(async () => null),
+      findShiftDetailsByAttendanceId: vi.fn(async () => null),
       createAttendanceLog: vi.fn(async (orgId, data) => {
         const log: AttendanceLog = {
           id: 'att-1',

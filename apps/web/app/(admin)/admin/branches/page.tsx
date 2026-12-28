@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
+import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
+import { buildAdminLoginRedirectUrl } from '@/lib/admin-redirect';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -10,12 +12,14 @@ import {
 } from './branch-forms';
 
 export default async function BranchesPage() {
-  const [authUser, { t }] = await Promise.all([
+  const [authUser, { locale, t }] = await Promise.all([
     resolveAuthenticatedUser(),
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
+
   if (!authUser) {
-    redirect('/admin/login');
+    redirect(buildAdminLoginRedirectUrl('/admin/branches'));
   }
   if (authUser.tenant?.role === 'maid') {
     redirect('/maid');
@@ -33,6 +37,7 @@ export default async function BranchesPage() {
   }
 
   const ctx = authUser.tenant;
+  const canManageBranches = ctx.role === 'owner' || ctx.role === 'manager';
   const [orgResult, branchesResult] = await Promise.all([
     container.org.getOrganization(ctx),
     container.org.listBranches(ctx),
@@ -40,6 +45,8 @@ export default async function BranchesPage() {
 
   const orgName = orgResult.isOk() ? orgResult.value.name : 'MiraLabs Laundry';
   const branches = branchesResult.isOk() ? branchesResult.value : [];
+  const branchCountLabel =
+    branches.length === 1 ? t.common.branchSingular : t.common.branchPlural;
 
   return (
     <div className="space-y-6">
@@ -51,24 +58,53 @@ export default async function BranchesPage() {
             {t.branches.subtitle}
           </p>
         </div>
-        <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
-          {branches.length} {t.nav.branches}
-        </span>
+        {branchesResult.isOk() && (
+          <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
+            {branches.length} {branchCountLabel}
+          </span>
+        )}
       </div>
 
-      <CreateBranchForm />
+      {branchesResult.isErr() && (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
+            : branchesResult.error.message}
+        </Alert>
+      )}
 
-      <section className="space-y-4">
-        {branches.length === 0 ? (
-          <Card className="border-dashed text-center">
-            <p className="text-body font-semibold text-foreground">
-              {t.branches.noBranchesYet}
-            </p>
-          </Card>
-        ) : (
-          branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)
-        )}
-      </section>
+      {canManageBranches ? (
+        <CreateBranchForm />
+      ) : (
+        <Alert
+          tone="info"
+          title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+        >
+          {isTh
+            ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่มหรือแก้ไขข้อมูลสาขาได้'
+            : 'Only owners or managers can add or edit branch settings.'}
+        </Alert>
+      )}
+
+      {branchesResult.isOk() && (
+        <section className="space-y-4">
+          {branches.length === 0 ? (
+            <Card className="border-dashed text-center">
+              <p className="text-body font-semibold text-foreground">
+                {t.branches.noBranchesYet}
+              </p>
+            </Card>
+          ) : (
+            branches.map((branch) => (
+              <BranchCard
+                key={branch.id}
+                branch={branch}
+                canEdit={canManageBranches}
+              />
+            ))
+          )}
+        </section>
+      )}
     </div>
   );
 }

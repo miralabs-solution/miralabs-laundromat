@@ -159,6 +159,42 @@ export interface TodayAttendanceSummary {
   distanceMeters: number;
 }
 
+export interface ShiftDetailsItem {
+  id: string;
+  templateId: string;
+  templateTitle: string;
+  isChecked: boolean;
+  photoKey: string | null;
+  note: string | null;
+}
+
+export interface ShiftDetails {
+  attendance: {
+    id: string;
+    branchId: string;
+    branchName: string;
+    userId: string;
+    staffName: string;
+    checkInAt: Date;
+    checkOutAt: Date | null;
+    checkInLat: string;
+    checkInLng: string;
+    distanceMeters: number;
+    checkInPhotoKey: string;
+    checkOutPhotoKey: string | null;
+  };
+  report: {
+    id: string;
+    waterMeter: string | null;
+    electricMeter: string | null;
+    gasLevel: string | null;
+    detergentLevel: string | null;
+    notes: string | null;
+    submittedAt: Date;
+  } | null;
+  items: ShiftDetailsItem[];
+}
+
 export function assertCanManageChecklists(ctx: TenantContext): void {
   if (ctx.role !== 'owner' && ctx.role !== 'manager') {
     throw new ForbiddenError('Only owners or managers can configure checklist templates.');
@@ -214,6 +250,10 @@ export interface OpsRepositoryPort {
 
   findOpenAttendanceForUser(orgId: string, userId: string): Promise<AttendanceLog | null>;
   findAttendanceById(orgId: string, attendanceLogId: string): Promise<AttendanceLog | null>;
+  findShiftDetailsByAttendanceId(
+    orgId: string,
+    attendanceLogId: string
+  ): Promise<ShiftDetails | null>;
   createAttendanceLog(
     orgId: string,
     data: {

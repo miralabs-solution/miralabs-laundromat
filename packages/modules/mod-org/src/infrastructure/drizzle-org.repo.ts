@@ -325,6 +325,92 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
     }
   }
 
+  async findMemberRoleInOrg(orgId: string, userId: string): Promise<OrgRole | null> {
+    try {
+      const [row] = await this.db
+        .select({ role: orgMemberships.role })
+        .from(orgMemberships)
+        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
+        .limit(1);
+      return row?.role ?? null;
+    } catch (error) {
+      translatePgError(error, 'Failed to look up organization membership.');
+    }
+  }
+
+  async findActiveMemberSession(
+    orgId: string,
+    userId: string
+  ): Promise<{ userId: string; orgId: string; role: OrgRole; isActive: boolean } | null> {
+    try {
+      const [row] = await this.db
+        .select({
+          userId: users.id,
+          orgId: orgMemberships.orgId,
+          role: orgMemberships.role,
+          isActive: users.isActive,
+        })
+        .from(orgMemberships)
+        .innerJoin(users, eq(orgMemberships.userId, users.id))
+        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
+        .limit(1);
+      return row ?? null;
+    } catch (error) {
+      translatePgError(error, 'Failed to verify active member session.');
+    }
+  }
+
+  async findUserActiveStatus(userId: string): Promise<boolean | null> {
+    try {
+      const [row] = await this.db
+        .select({ isActive: users.isActive })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return row ? row.isActive : null;
+    } catch (error) {
+      translatePgError(error, 'Failed to look up user active status.');
+    }
+  }
+
+  async setUserActiveStatus(
+    orgId: string,
+    userId: string,
+    isActive: boolean
+  ): Promise<boolean> {
+    try {
+      const role = await this.findMemberRoleInOrg(orgId, userId);
+      if (!role) return false;
+      const updated = await this.db
+        .update(users)
+        .set({ isActive, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning({ id: users.id });
+      return updated.length > 0;
+    } catch (error) {
+      translatePgError(error, 'Failed to update staff active status.');
+    }
+  }
+
+  async updateUserPinHash(
+    orgId: string,
+    userId: string,
+    pinHash: string
+  ): Promise<boolean> {
+    try {
+      const role = await this.findMemberRoleInOrg(orgId, userId);
+      if (!role) return false;
+      const updated = await this.db
+        .update(users)
+        .set({ pinHash, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning({ id: users.id });
+      return updated.length > 0;
+    } catch (error) {
+      translatePgError(error, 'Failed to update staff PIN.');
+    }
+  }
+
   async registerMaidUser(params: {
     orgId: string;
     branchId: string;
@@ -430,7 +516,13 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
         })
         .from(users)
         .innerJoin(orgMemberships, eq(orgMemberships.userId, users.id))
-        .where(eq(users.phone, phone))
+        .where(
+          and(
+            eq(users.phone, phone),
+            eq(orgMemberships.role, 'maid'),
+            eq(users.isActive, true)
+          )
+        )
         .limit(1);
 
       if (!row) {

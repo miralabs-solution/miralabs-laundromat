@@ -136,9 +136,21 @@ export const authenticateMaidPinSchema = z.object({
   pin: z.string().trim().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 digits'),
 });
 
+export const resetStaffPinSchema = z.object({
+  userId: z.string().uuid('Valid userId is required'),
+  pin: z.string().trim().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 digits'),
+});
+
+export const setStaffActiveStatusSchema = z.object({
+  userId: z.string().uuid('Valid userId is required'),
+  isActive: z.boolean(),
+});
+
 export type CreateMaidInviteInput = z.input<typeof createMaidInviteInputSchema>;
 export type RegisterMaidFromInviteInput = z.input<typeof registerMaidFromInviteSchema>;
 export type AuthenticateMaidPinInput = z.input<typeof authenticateMaidPinSchema>;
+export type ResetStaffPinInput = z.input<typeof resetStaffPinSchema>;
+export type SetStaffActiveStatusInput = z.input<typeof setStaffActiveStatusSchema>;
 
 export interface TeamMemberSummary {
   userId: string;
@@ -208,6 +220,14 @@ export interface OrgRepositoryPort {
 
   listMemberships(orgId: string): Promise<OrgMembership[]>;
   listTeamMembers(orgId: string): Promise<TeamMemberSummary[]>;
+  findMemberRoleInOrg(orgId: string, userId: string): Promise<OrgRole | null>;
+  findActiveMemberSession(
+    orgId: string,
+    userId: string
+  ): Promise<{ userId: string; orgId: string; role: OrgRole; isActive: boolean } | null>;
+  findUserActiveStatus(userId: string): Promise<boolean | null>;
+  setUserActiveStatus(orgId: string, userId: string, isActive: boolean): Promise<boolean>;
+  updateUserPinHash(orgId: string, userId: string, pinHash: string): Promise<boolean>;
   upsertMembership(orgId: string, userId: string, role: OrgRole): Promise<OrgMembership>;
   removeMembership(orgId: string, userId: string): Promise<boolean>;
 
