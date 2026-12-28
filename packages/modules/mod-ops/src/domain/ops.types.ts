@@ -34,14 +34,18 @@ const optionalMeterSchema = z
     message: 'Meter reading must be a non-negative number',
   });
 
-export const checkInSchema = z.object({
-  branchId: z.string().uuid('Valid branchId is required').optional(),
-  checkinQrToken: z.string().trim().min(8, 'Valid branch check-in QR token is required'),
-  lat: z.coerce.number().min(-90).max(90),
-  lng: z.coerce.number().min(-180).max(180),
-  photoKey: z.string().trim().min(5, 'Check-in storefront photo is required'),
-  overrideReason: z.string().trim().max(500).optional(),
-});
+export const checkInSchema = z
+  .object({
+    branchId: z.string().uuid('Valid branchId is required').optional(),
+    checkinQrToken: z.string().trim().min(8, 'Valid branch check-in QR token is required').optional(),
+    lat: z.coerce.number().min(-90).max(90),
+    lng: z.coerce.number().min(-180).max(180),
+    photoKey: z.string().trim().min(5, 'Check-in storefront photo is required'),
+    overrideReason: z.string().trim().max(500).optional(),
+  })
+  .refine((data) => Boolean(data.branchId || data.checkinQrToken), {
+    message: 'กรุณาเลือกสาขาหรือสแกน QR เช็กอินประจำสาขา',
+  });
 
 export const checkOutSchema = z.object({
   attendanceLogId: z.string().uuid('Valid attendanceLogId is required'),
@@ -198,6 +202,10 @@ export interface OpsRepositoryPort {
   ): Promise<ChecklistTemplate | null>;
   deleteChecklistTemplate(orgId: string, templateId: string): Promise<boolean>;
 
+  findBranchById(
+    orgId: string,
+    branchId: string
+  ): Promise<BranchCheckinTarget | null>;
   findBranchByCheckinToken(
     orgId: string,
     checkinQrToken: string

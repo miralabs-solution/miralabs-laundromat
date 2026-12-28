@@ -70,7 +70,7 @@ export async function maidSignOutAction(): Promise<void> {
 
 export async function checkInAction(input: {
   branchId?: string;
-  checkinQrToken: string;
+  checkinQrToken?: string;
   lat: number;
   lng: number;
   photoKey: string;

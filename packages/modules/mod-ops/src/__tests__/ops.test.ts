@@ -82,6 +82,12 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
       createChecklistTemplate: vi.fn(),
       updateChecklistTemplate: vi.fn(),
       deleteChecklistTemplate: vi.fn(),
+      findBranchById: vi.fn(async (orgId, branchId) => {
+        if (orgId === 'org-a' && branchId === branchA.id) {
+          return branchA;
+        }
+        return null;
+      }),
       findBranchByCheckinToken: vi.fn(async (orgId, token) => {
         if (orgId === 'org-a' && token === 'qr-branch-a-token') {
           return branchA;
@@ -205,6 +211,37 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
     expect(res.isErr()).toBe(true);
     if (res.isErr()) {
       expect(res.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('allows check-in by selected branchId + GPS without requiring QR scan', async () => {
+    const { useCases, repo } = createMockDeps();
+    const uuidBranchId = '00000000-0000-4000-8000-000000000011';
+    vi.mocked(repo.findBranchById).mockResolvedValueOnce({
+      ...branchA,
+      id: uuidBranchId,
+    });
+    vi.mocked(repo.listAssignedBranchesForUser).mockResolvedValueOnce([
+      {
+        id: uuidBranchId,
+        name: branchA.name,
+        address: null,
+        lat: Number(branchA.lat),
+        lng: Number(branchA.lng),
+        checkinRadiusMeters: branchA.checkinRadiusMeters,
+      },
+    ]);
+
+    const res = await useCases.checkIn(orgAContext, {
+      branchId: uuidBranchId,
+      lat: 13.7369,
+      lng: 100.523186,
+      photoKey: 'org-a/branch-a1/ops/2026-12/photo.webp',
+    });
+
+    expect(res.isOk()).toBe(true);
+    if (res.isOk()) {
+      expect(res.value.attendance.branchId).toBe(uuidBranchId);
     }
   });
 });

@@ -209,6 +209,30 @@ export class DrizzleOpsRepository implements OpsRepositoryPort {
     }
   }
 
+  async findBranchById(
+    orgId: string,
+    branchId: string
+  ): Promise<BranchCheckinTarget | null> {
+    try {
+      const [branch] = await this.db
+        .select({
+          id: branches.id,
+          orgId: branches.orgId,
+          name: branches.name,
+          lat: branches.lat,
+          lng: branches.lng,
+          checkinRadiusMeters: branches.checkinRadiusMeters,
+          isActive: branches.isActive,
+        })
+        .from(branches)
+        .where(and(eq(branches.orgId, orgId), eq(branches.id, branchId)))
+        .limit(1);
+      return branch ?? null;
+    } catch (error) {
+      translatePgError(error, 'Failed to look up branch by id.');
+    }
+  }
+
   async findBranchByCheckinToken(
     orgId: string,
     checkinQrToken: string

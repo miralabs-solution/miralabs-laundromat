@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Loader2,
   Lock,
   LogIn,
@@ -28,7 +29,7 @@ import { toast } from 'sonner';
 import { isAppError } from '@laundro/kernel';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
-import { Button, buttonClasses } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   Dialog,
@@ -113,6 +114,21 @@ function extractToken(raw: string): string {
 
 function formatFileSizeKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function formatWorkedDuration(checkInAtIso: string, nowMs: number, isTh: boolean): {
+  human: string;
+  hoursDecimal: string;
+} {
+  const diffMs = Math.max(0, nowMs - new Date(checkInAtIso).getTime());
+  const totalMinutes = Math.floor(diffMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const hoursDecimal = (diffMs / 3_600_000).toFixed(2);
+  const human = isTh
+    ? `${hours} ชม. ${minutes} นาที`
+    : `${hours} hr ${minutes} min`;
+  return { human, hoursDecimal };
 }
 
 async function uploadCompressedBlob(blob: Blob, branchId: string): Promise<string> {
@@ -290,16 +306,10 @@ export function MaidHomeClient({
 
   const handleCheckIn = async () => {
     setFormError(null);
-    if (branches.length > 0 && !selectedBranchId) {
-      const msg = isTh ? 'กรุณาเลือกสาขาที่เข้างานก่อน' : 'Please select your branch first.';
-      setFormError(msg);
-      toast.error(msg);
-      return;
-    }
-    if (!qrToken.trim()) {
+    if (!selectedBranchId && !qrToken.trim()) {
       const msg = isTh
-        ? 'กรุณาสแกนหรือวางรหัส QR เช็กอินประจำสาขาก่อน'
-        : 'Please scan or paste the branch check-in QR code first.';
+        ? 'กรุณาเลือกสาขาที่เข้างาน หรือสแกน QR ประจำสาขาก่อน'
+        : 'Please select your branch or scan the branch QR code first.';
       setFormError(msg);
       toast.error(msg);
       return;
@@ -331,7 +341,7 @@ export function MaidHomeClient({
     try {
       const res = await checkInAction({
         ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
-        checkinQrToken: qrToken.trim(),
+        ...(qrToken.trim() ? { checkinQrToken: qrToken.trim() } : {}),
         lat: coords.lat,
         lng: coords.lng,
         photoKey,
@@ -636,27 +646,35 @@ export function MaidHomeClient({
             <DialogTitle>{isTh ? 'เช็คอินเข้างาน' : 'Shift Check-In'}</DialogTitle>
             <DialogDescription>
               {isTh
-                ? 'เลือกสาขา สแกน QR ยืนยันพิกัด GPS และถ่ายรูปหน้างานเพื่อเริ่มกะ'
-                : 'Select branch, scan QR, verify GPS, and take a check-in photo.'}
+                ? 'เลือกสาขาที่เข้างาน ยืนยันพิกัด GPS และถ่ายรูปหน้างานเพื่อเริ่มกะ'
+                : 'Select your branch, verify GPS, and take a check-in photo.'}
             </DialogDescription>
           </DialogHeader>
 
           <DialogBody className="space-y-5">
-            {/* Step 1: Branch Select (shadcn Select) + QR */}
+            {/* Step 1: Branch Select (Primary) + Optional QR Scan */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-supporting font-semibold text-foreground">
-                  1. {isTh ? 'เลือกสาขา และ QR เช็กอิน' : 'Branch & Check-In QR'}
+                  1. {isTh ? 'เลือกสาขาที่เข้างาน' : 'Select Branch'}
                 </span>
-                {qrToken && (
+                {qrToken ? (
                   <StatusBadge
                     status={{
-                      label: isTh ? 'สแกนแล้ว' : 'Scanned',
+                      label: isTh ? 'สแกน QR แล้ว' : 'QR Scanned',
                       tone: 'success',
                       icon: 'check',
                     }}
                   />
-                )}
+                ) : selectedBranch ? (
+                  <StatusBadge
+                    status={{
+                      label: isTh ? 'เลือกสาขาแล้ว' : 'Selected',
+                      tone: 'success',
+                      icon: 'check',
+                    }}
+                  />
+                ) : null}
               </div>
 
               {branches.length > 0 && (
@@ -701,28 +719,36 @@ export function MaidHomeClient({
                 </div>
               )}
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                disabled={Boolean(busyStep)}
-                onClick={handleScanQr}
-                className="w-full"
-              >
-                <QrCode className="size-5" strokeWidth={2} aria-hidden />
-                {qrToken
-                  ? isTh
-                    ? 'สแกน QR สาขาใหม่'
-                    : 'Re-scan Branch QR'
-                  : t.maid.scanBranchQr}
-              </Button>
-              <Input
-                type="text"
-                value={qrToken}
-                onChange={(e) => setQrToken(extractToken(e.target.value))}
-                placeholder={isTh ? 'หรือวางรหัส QR สาขา' : 'Or paste branch QR token'}
-                className="font-mono text-supporting"
-              />
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={Boolean(busyStep)}
+                  onClick={handleScanQr}
+                  className="flex-1"
+                >
+                  <QrCode className="size-4" strokeWidth={2} aria-hidden />
+                  {qrToken
+                    ? isTh
+                      ? 'สแกน QR สาขาใหม่'
+                      : 'Re-scan Branch QR'
+                    : isTh
+                      ? 'หรือสแกน QR สาขา (ไม่บังคับ)'
+                      : 'Or Scan Branch QR (Optional)'}
+                </Button>
+                {qrToken && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={Boolean(busyStep)}
+                    onClick={() => setQrToken('')}
+                  >
+                    {isTh ? 'ล้าง QR' : 'Clear'}
+                  </Button>
+                )}
+              </div>
             </div>
 
             {/* Step 2: GPS Cross-Check */}
@@ -931,62 +957,73 @@ export function MaidHomeClient({
         </DialogContent>
       </Dialog>
 
-      {/* Dialog 2: Check-Out Modal */}
+      {/* Dialog 2: Check-Out Confirm Modal */}
       <Dialog open={checkOutOpen} onOpenChange={setCheckOutOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>{isTh ? 'เช็คเอาท์ออกงาน' : 'Shift Check-Out'}</DialogTitle>
+            <DialogTitle>
+              {isTh ? 'ยืนยันการเช็คเอาท์ใช่หรือไม่' : 'Confirm Shift Check-Out?'}
+            </DialogTitle>
             <DialogDescription>
-              {activeShift
-                ? isTh
-                  ? `สาขา ${activeShift.branchName} • เข้างานเมื่อ ${formatTime(activeShift.checkInAtIso, locale)}`
-                  : `${activeShift.branchName} • Checked in at ${formatTime(activeShift.checkInAtIso, locale)}`
-                : ''}
+              {isTh
+                ? 'กรุณาตรวจสอบรายละเอียดกะงานก่อนลงเวลาออกงาน'
+                : 'Review your shift summary before checking out.'}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="space-y-3">
-            <Link
-              href="/maid/checklist"
-              onClick={() => setCheckOutOpen(false)}
-              className={buttonClasses({ variant: 'default', size: 'lg', className: 'w-full' })}
-            >
-              <ClipboardCheck className="size-5" strokeWidth={2} aria-hidden />
-              {isTh
-                ? `ทำรายงานการทำงานและเช็คเอาท์ (${activeShift?.checklistCount ?? 0})`
-                : `Submit Shift Report & Check Out (${activeShift?.checklistCount ?? 0})`}
-            </Link>
+          {activeShift && (() => {
+            const duration = formatWorkedDuration(activeShift.checkInAtIso, Date.now(), isTh);
+            return (
+              <DialogBody className="space-y-3">
+                <div className="rounded-md border border-border bg-background p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-supporting">
+                    <span className="text-muted-foreground">{t.common.branch}</span>
+                    <span className="font-semibold text-foreground">{activeShift.branchName}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-supporting">
+                    <span className="text-muted-foreground">{t.maid.checkedInAt}</span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {formatTime(activeShift.checkInAtIso, locale)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      <Clock className="size-4 text-primary-strong" strokeWidth={2} aria-hidden />
+                      {isTh ? 'เวลาทำงานทั้งหมด' : 'Total Worked Time'}
+                    </span>
+                    <span className="font-semibold text-primary-strong tabular-nums">
+                      {duration.human} ({duration.hoursDecimal} {isTh ? 'ชม.' : 'hrs'})
+                    </span>
+                  </div>
+                </div>
+              </DialogBody>
+            );
+          })()}
 
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              size="lg"
+              size="sm"
+              disabled={Boolean(busyStep)}
+              onClick={() => setCheckOutOpen(false)}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="default"
               disabled={Boolean(busyStep)}
               aria-busy={Boolean(busyStep)}
               onClick={handleQuickCheckOut}
-              className="w-full"
             >
               {busyStep ? (
                 <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
               ) : (
                 <LogOut className="size-5" strokeWidth={2} aria-hidden />
               )}
-              {busyStep ??
-                (isTh
-                  ? 'เช็คเอาท์ด่วน (ไม่ส่งรายงาน)'
-                  : 'Quick Check-Out (Without Report)')}
-            </Button>
-          </DialogBody>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={Boolean(busyStep)}
-              onClick={() => setCheckOutOpen(false)}
-            >
-              {t.common.cancel}
+              {busyStep ?? (isTh ? 'ยืนยันเช็คเอาท์' : 'Confirm Check-Out')}
             </Button>
           </DialogFooter>
         </DialogContent>

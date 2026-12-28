@@ -225,19 +225,23 @@ export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
           );
         }
 
-        const branch = await repo.findBranchByCheckinToken(
-          ctx.orgId,
-          parsed.data.checkinQrToken
-        );
+        const branch = parsed.data.checkinQrToken
+          ? await repo.findBranchByCheckinToken(ctx.orgId, parsed.data.checkinQrToken)
+          : parsed.data.branchId
+            ? await repo.findBranchById(ctx.orgId, parsed.data.branchId)
+            : null;
+
         if (!branch || !branch.isActive) {
           return err(
             new NotFoundError(
-              'ไม่พบรหัส QR สาขานี้ในองค์กรของคุณ กรุณาสแกน QR เช็กอินประจำสาขาใหม่อีกครั้ง'
+              parsed.data.checkinQrToken
+                ? 'ไม่พบรหัส QR สาขานี้ในองค์กรของคุณ กรุณาสแกน QR เช็กอินประจำสาขาใหม่อีกครั้ง'
+                : 'ไม่พบสาขาที่เลือกในองค์กรของคุณ กรุณาเลือกสาขาใหม่อีกครั้ง'
             )
           );
         }
 
-        if (parsed.data.branchId && branch.id !== parsed.data.branchId) {
+        if (parsed.data.checkinQrToken && parsed.data.branchId && branch.id !== parsed.data.branchId) {
           return err(
             new ValidationError(
               `QR Code นี้เป็นของสาขา "${branch.name}" ไม่ตรงกับสาขาที่คุณเลือก กรุณาเลือกสาขาให้ตรงกันหรือสแกน QR ของสาขาที่ถูกต้อง`
