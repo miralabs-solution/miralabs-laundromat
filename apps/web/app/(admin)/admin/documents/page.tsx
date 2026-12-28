@@ -1,4 +1,4 @@
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, FileText, X } from 'lucide-react';
 import Link from 'next/link';
 import type { DocumentType } from '@laundro/mod-docs';
 import { Alert } from '@/components/ui/alert';
@@ -9,7 +9,11 @@ import { container } from '@/lib/container';
 import { formatDate } from '@/lib/format';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { DeleteDocumentButton, UploadDocumentForm } from './docs-forms';
+import {
+  DeleteDocumentButton,
+  UploadDocumentButton,
+  UploadFirstDocumentButton,
+} from './docs-forms';
 
 const VALID_DOC_TYPES = new Set<DocumentType>([
   'warranty',
@@ -88,10 +92,16 @@ export default async function AdminDocumentsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-caption font-semibold text-primary-strong">{t.nav.documents}</p>
-        <h1 className="mt-1 text-title text-foreground">{t.docs.title}</h1>
-        <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-caption font-semibold text-primary-strong">{t.nav.documents}</p>
+          <h1 className="mt-1 text-title text-foreground">{t.docs.title}</h1>
+          <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
+        </div>
+
+        {!forbidden && canManageDocs && branches.length > 0 && (
+          <UploadDocumentButton branches={branches} assets={assets} />
+        )}
       </div>
 
       {forbidden ? (
@@ -123,12 +133,7 @@ export default async function AdminDocumentsPage({
                 {t.branches.title}
               </Link>
             </Card>
-          ) : (
-            canManageDocs &&
-            branches.length > 0 && (
-              <UploadDocumentForm branches={branches} assets={assets} />
-            )
-          )}
+          ) : null}
 
           {/* Filter Bar */}
           <nav
@@ -171,7 +176,14 @@ export default async function AdminDocumentsPage({
 
           {/* Document List */}
           <Card>
-            <h2 className="text-section text-foreground">{t.docs.listTitle}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-section text-foreground">{t.docs.listTitle}</h2>
+              {docs.length > 0 && (
+                <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+                  {docs.length} {t.docs.docCount}
+                </span>
+              )}
+            </div>
             {docsResult.isErr() ? (
               <Alert tone="error" className="mt-4">
                 {isTh
@@ -179,7 +191,14 @@ export default async function AdminDocumentsPage({
                   : docsResult.error.message}
               </Alert>
             ) : docs.length === 0 ? (
-              <p className="mt-4 text-supporting text-muted-foreground">{t.docs.noDocs}</p>
+              <div className="mt-4">
+                <p className="text-supporting text-muted-foreground">
+                  {activeType || assetId ? t.docs.noDocsMatchFilter : t.docs.noDocs}
+                </p>
+                {canManageDocs && branches.length > 0 && !activeType && !assetId && (
+                  <UploadFirstDocumentButton branches={branches} assets={assets} />
+                )}
+              </div>
             ) : (
               <div className="mt-4 divide-y divide-border">
                 {docs.map((doc) => {
@@ -196,7 +215,21 @@ export default async function AdminDocumentsPage({
                       key={doc.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3.5"
                     >
-                      <div>
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span
+                          aria-hidden
+                          className={`mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-md ${
+                            isExpired
+                              ? 'bg-error-soft text-error'
+                              : isExpiringSoon
+                                ? 'bg-warning-soft text-warning'
+                                : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          <FileText className="size-4" strokeWidth={2} />
+                        </span>
+
+                        <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-md bg-neutral-soft px-2.5 py-0.5 text-caption font-semibold text-neutral">
                             {typeLabel}
@@ -228,9 +261,10 @@ export default async function AdminDocumentsPage({
                             ? ` • ${t.dashboard.expiresOn} ${formatDate(doc.expiresAt, locale)}`
                             : ''}
                         </p>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         {doc.signedUrl && (
                           <a
                             href={doc.signedUrl}
