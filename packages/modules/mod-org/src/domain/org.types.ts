@@ -221,6 +221,11 @@ export interface OrgRepositoryPort {
   listMemberships(orgId: string): Promise<OrgMembership[]>;
   listTeamMembers(orgId: string): Promise<TeamMemberSummary[]>;
   findMemberRoleInOrg(orgId: string, userId: string): Promise<OrgRole | null>;
+  findActiveMemberSession(
+    orgId: string,
+    userId: string
+  ): Promise<{ userId: string; orgId: string; role: OrgRole; isActive: boolean } | null>;
+  findUserActiveStatus(userId: string): Promise<boolean | null>;
   setUserActiveStatus(orgId: string, userId: string, isActive: boolean): Promise<boolean>;
   updateUserPinHash(orgId: string, userId: string, pinHash: string): Promise<boolean>;
   upsertMembership(orgId: string, userId: string, role: OrgRole): Promise<OrgMembership>;

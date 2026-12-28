@@ -145,14 +145,16 @@ export function CreateChecklistForm({
 export function ChecklistTemplateRow({
   template,
   branchLabel,
+  canEdit = true,
 }: {
   template: ChecklistTemplate;
   branchLabel: string;
+  canEdit?: boolean;
 }) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
   const [toggling, startToggleTransition] = useTransition();
-  const [deleting, startDeleteTransition] = useTransition();
+  const [deleting, setDeleting] = useState(false);
 
   const busy = toggling || deleting;
 
@@ -185,24 +187,25 @@ export function ChecklistTemplateRow({
     });
   };
 
-  const handleDelete = () => {
-    startDeleteTransition(async () => {
-      try {
-        const res = await deleteChecklistTemplateAction(template.id);
-        if (res.error) {
-          toast.error(res.error);
-        } else {
-          toast.success(
-            res.success ??
-              (isTh ? 'ลบรายการเช็กลิสต์เรียบร้อยแล้ว' : 'Checklist item deleted.')
-          );
-        }
-      } catch {
-        toast.error(
-          isTh ? 'ไม่สามารถลบรายการเช็กลิสต์ได้ กรุณาลองใหม่' : 'Failed to delete checklist item.'
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      const res = await deleteChecklistTemplateAction(template.id);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          res.success ??
+            (isTh ? 'ลบรายการเช็กลิสต์เรียบร้อยแล้ว' : 'Checklist item deleted.')
         );
       }
-    });
+    } catch {
+      toast.error(
+        isTh ? 'ไม่สามารถลบรายการเช็กลิสต์ได้ กรุณาลองใหม่' : 'Failed to delete checklist item.'
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -233,49 +236,52 @@ export function ChecklistTemplateRow({
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          aria-busy={toggling}
-          onClick={handleToggle}
-        >
-          {toggling && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
-          {template.isActive ? t.checklists.disable : t.checklists.enable}
-        </Button>
+      {canEdit && (
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            aria-busy={toggling}
+            onClick={handleToggle}
+          >
+            {toggling && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
+            {template.isActive ? t.checklists.disable : t.checklists.enable}
+          </Button>
 
-        <ConfirmDialog
-          destructive
-          title={t.checklists.deleteConfirmTitle}
-          description={
-            isTh
-              ? `ต้องการลบ "${template.title}" ออกจากแม่แบบเช็กลิสต์ใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
-              : `Delete "${template.title}" from checklist templates? This action cannot be undone.`
-          }
-          confirmLabel={t.common.delete}
-          cancelLabel={t.common.cancel}
-          onConfirm={handleDelete}
-          trigger={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              aria-busy={deleting}
-              className="border-error/30 text-error hover:bg-error-soft hover:text-error"
-            >
-              {deleting ? (
-                <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
-              ) : (
-                <Trash2 className="size-4" strokeWidth={2} aria-hidden />
-              )}
-              {t.common.delete}
-            </Button>
-          }
-        />
-      </div>
+          <ConfirmDialog
+            destructive
+            title={t.checklists.deleteConfirmTitle}
+            description={
+              isTh
+                ? `ต้องการลบ "${template.title}" ออกจากแม่แบบเช็กลิสต์ใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
+                : `Delete "${template.title}" from checklist templates? This action cannot be undone.`
+            }
+            confirmLabel={t.common.delete}
+            cancelLabel={t.common.cancel}
+            pending={deleting}
+            onConfirm={handleDelete}
+            trigger={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                aria-busy={deleting}
+                className="border-error/30 text-error hover:bg-error-soft hover:text-error"
+              >
+                {deleting ? (
+                  <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+                ) : (
+                  <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+                )}
+                {t.common.delete}
+              </Button>
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }

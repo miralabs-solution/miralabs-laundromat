@@ -94,6 +94,46 @@ function SafePhotoCard({
   );
 }
 
+function SafeChecklistPhotoThumb({
+  url,
+  alt,
+  fallbackLabel,
+}: {
+  url: string;
+  alt: string;
+  fallbackLabel: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <span
+        title={fallbackLabel}
+        aria-label={fallbackLabel}
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded border border-dashed border-border bg-muted/40 text-muted-foreground"
+      >
+        <ImageOff className="size-4" strokeWidth={2} aria-hidden />
+      </span>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="shrink-0 overflow-hidden rounded border border-border"
+    >
+      <img
+        src={url}
+        alt={alt}
+        onError={() => setFailed(true)}
+        className="h-14 w-14 object-cover"
+      />
+    </a>
+  );
+}
+
 export function ShiftDetailsButton({
   attendanceLogId,
   branchName,
@@ -358,18 +398,14 @@ export function ShiftDetailsButton({
                                   </div>
                                 </div>
                                 {item.photoUrl && (
-                                  <a
-                                    href={item.photoUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="shrink-0 overflow-hidden rounded border border-border"
-                                  >
-                                    <img
-                                      src={item.photoUrl}
-                                      alt={item.templateTitle}
-                                      className="h-14 w-14 object-cover"
-                                    />
-                                  </a>
+                                  <SafeChecklistPhotoThumb
+                                    key={item.photoUrl}
+                                    url={item.photoUrl}
+                                    alt={item.templateTitle}
+                                    fallbackLabel={
+                                      isTh ? 'ไม่สามารถโหลดรูปได้' : 'Image unavailable'
+                                    }
+                                  />
                                 )}
                               </div>
                             </li>

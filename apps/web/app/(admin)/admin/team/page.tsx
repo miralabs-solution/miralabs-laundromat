@@ -131,19 +131,48 @@ export default async function TeamPage() {
                         {t.common.allBranches}
                       </span>
                     ) : (
-                      <div className="flex flex-col items-start gap-2.5 sm:items-end">
-                        <MemberBranchAssigner
-                          userId={member.userId}
-                          memberName={member.displayName}
-                          assignedBranchIds={member.branchIds}
-                          branches={simpleBranches}
-                        />
-                        <StaffAccountControls
-                          userId={member.userId}
-                          memberName={member.displayName}
-                          isActive={member.isActive}
-                        />
-                      </div>
+                      (() => {
+                        const canManageMember =
+                          ctx.role === 'owner' ||
+                          (ctx.role === 'manager' &&
+                            (member.role === 'maid' || member.role === 'technician'));
+                        const canResetPin =
+                          member.role === 'maid' &&
+                          (ctx.role === 'owner' || ctx.role === 'manager');
+                        const canToggleActive =
+                          canManageMember && member.userId !== ctx.userId;
+
+                        return (
+                          <div className="flex flex-col items-start gap-2.5 sm:items-end">
+                            {canManageMember ? (
+                              <MemberBranchAssigner
+                                userId={member.userId}
+                                memberName={member.displayName}
+                                assignedBranchIds={member.branchIds}
+                                branches={simpleBranches}
+                              />
+                            ) : (
+                              <span className="text-caption text-muted-foreground">
+                                {member.branchIds.length === 0
+                                  ? t.common.allBranches
+                                  : simpleBranches
+                                      .filter((b) => member.branchIds.includes(b.id))
+                                      .map((b) => b.name)
+                                      .join(', ') || t.common.allBranches}
+                              </span>
+                            )}
+                            {(canResetPin || canToggleActive) && (
+                              <StaffAccountControls
+                                userId={member.userId}
+                                memberName={member.displayName}
+                                isActive={member.isActive}
+                                canResetPin={canResetPin}
+                                canToggleActive={canToggleActive}
+                              />
+                            )}
+                          </div>
+                        );
+                      })()
                     )}
                   </div>
                 ))}

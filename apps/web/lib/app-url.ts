@@ -1,5 +1,21 @@
 import { headers } from 'next/headers';
 
+const FALLBACK_BASE_URL = 'http://localhost:3000';
+const FORBIDDEN_HOST_CHARS_RE = /[/\\@?#\s]/;
+const HOSTNAME_WITH_PORT_RE =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*(?::(\d{1,5}))?$/;
+const IPV6_WITH_PORT_RE = /^\[[0-9a-fA-F:]+\](?::(\d{1,5}))?$/;
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface AppBaseUrlInputs {
   envUrl?: string | null;
   forwardedHost?: string | null;
@@ -9,16 +25,43 @@ export interface AppBaseUrlInputs {
 
 function firstHeaderValue(value: string | null | undefined): string {
   if (!value) return '';
+  if (hasControlChars(value)) {
+    return value;
+  }
   return value.split(',')[0]?.trim() ?? '';
 }
 
 function isLocalHost(host: string): boolean {
   const lower = host.toLowerCase();
   return (
-    lower.startsWith('localhost') ||
-    lower.startsWith('127.0.0.1') ||
-    lower.startsWith('[::1]')
+    lower === 'localhost' ||
+    lower.startsWith('localhost:') ||
+    lower === '127.0.0.1' ||
+    lower.startsWith('127.0.0.1:') ||
+    lower === '[::1]' ||
+    lower.startsWith('[::1]:')
   );
+}
+
+function isValidRfcHostWithOptionalPort(host: string): boolean {
+  if (!host || hasControlChars(host) || FORBIDDEN_HOST_CHARS_RE.test(host)) {
+    return false;
+  }
+
+  const match = HOSTNAME_WITH_PORT_RE.exec(host) ?? IPV6_WITH_PORT_RE.exec(host);
+  if (!match) {
+    return false;
+  }
+
+  const portStr = match[1];
+  if (portStr !== undefined) {
+    const port = Number(portStr);
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || String(port) !== portStr) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -34,18 +77,41 @@ export function resolveAppBaseUrl(input: AppBaseUrlInputs): string {
 
   const resolvedHost =
     firstHeaderValue(input.forwardedHost) || firstHeaderValue(input.host);
-  if (resolvedHost) {
-    const rawProto = firstHeaderValue(input.forwardedProto).toLowerCase();
-    const proto =
-      rawProto === 'http' || rawProto === 'https'
-        ? rawProto
-        : isLocalHost(resolvedHost)
-          ? 'http'
-          : 'https';
-    return `${proto}://${resolvedHost}`.replace(/\/+$/, '');
+  if (!resolvedHost) {
+    return FALLBACK_BASE_URL;
   }
 
-  return 'http://localhost:3000';
+  if (!isValidRfcHostWithOptionalPort(resolvedHost)) {
+    return FALLBACK_BASE_URL;
+  }
+
+  const rawProto = firstHeaderValue(input.forwardedProto).toLowerCase();
+  let proto: 'http' | 'https';
+  if (!rawProto) {
+    proto = isLocalHost(resolvedHost) ? 'http' : 'https';
+  } else if (rawProto === 'http' || rawProto === 'https') {
+    proto = rawProto;
+  } else {
+    return FALLBACK_BASE_URL;
+  }
+
+  try {
+    const parsed = new URL(`${proto}://${resolvedHost}`);
+    if (
+      parsed.protocol !== `${proto}:` ||
+      parsed.host.toLowerCase() !== resolvedHost.toLowerCase() ||
+      parsed.pathname !== '/' ||
+      parsed.search !== '' ||
+      parsed.hash !== '' ||
+      parsed.username !== '' ||
+      parsed.password !== ''
+    ) {
+      return FALLBACK_BASE_URL;
+    }
+    return `${proto}://${parsed.host}`;
+  } catch {
+    return FALLBACK_BASE_URL;
+  }
 }
 
 export async function getAppBaseUrl(): Promise<string> {

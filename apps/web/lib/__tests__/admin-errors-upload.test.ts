@@ -10,9 +10,27 @@ import { th } from '../i18n/dictionaries/th';
 
 describe('admin error localization', () => {
   it('translates known backend errors to Thai and English', () => {
-    expect(localizeAdminError('Only owners or managers can access financial data.', 'th')).toBe(
-      'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเข้าถึงข้อมูลการเงินได้'
+    expect(
+      localizeAdminError('Only owners or managers can upload or delete documents.', 'th')
+    ).toBe('เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถจัดการเอกสารได้');
+    expect(
+      localizeAdminError('Only owners or managers can upload or delete documents.', 'en')
+    ).toBe('Only owners or managers can upload or delete documents.');
+
+    expect(
+      localizeAdminError('Only owners or managers can access financial records.', 'th')
+    ).toBe('เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเข้าถึงข้อมูลการเงินได้');
+    expect(
+      localizeAdminError('Only owners or managers can access financial records.', 'en')
+    ).toBe('Only owners or managers can access financial records.');
+
+    expect(localizeAdminError('Only owners or managers can modify assets.', 'th')).toBe(
+      'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถจัดการเครื่องและอุปกรณ์ได้'
     );
+    expect(localizeAdminError('Only owners or managers can modify assets.', 'en')).toBe(
+      'Only owners or managers can modify assets.'
+    );
+
     expect(localizeAdminError('Branch not found.', 'th')).toBe('ไม่พบข้อมูลสาขานี้ในระบบ');
     expect(localizeAdminError('Invalid login credentials', 'th')).toBe(
       'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
@@ -69,7 +87,7 @@ describe('admin upload validation & safe response parsing', () => {
 
   it('localizes JSON error payloads via translateError callback', async () => {
     const res403 = new Response(
-      JSON.stringify({ error: 'Only owners or managers can manage documents.' }),
+      JSON.stringify({ error: 'Only owners or managers can upload or delete documents.' }),
       { status: 403, headers: { 'Content-Type': 'application/json' } }
     );
     await expect(

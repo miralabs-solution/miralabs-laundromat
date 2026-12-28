@@ -2,7 +2,7 @@
 
 import imageCompression from 'browser-image-compression';
 import { CheckCircle2, FileText, Loader2, Trash2, Upload, X } from 'lucide-react';
-import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Asset } from '@laundro/mod-asset';
 import type { DocumentType } from '@laundro/mod-docs';
@@ -41,25 +41,26 @@ export function DeleteDocumentButton({
 }) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
 
-  const handleDelete = () => {
-    startTransition(async () => {
-      try {
-        const res = await deleteDocumentAction(documentId);
-        if (res.error) {
-          toast.error(res.error);
-        } else {
-          toast.success(
-            res.success ?? (isTh ? 'ลบเอกสารเรียบร้อยแล้ว' : 'Document deleted.')
-          );
-        }
-      } catch {
-        toast.error(
-          isTh ? 'ไม่สามารถลบเอกสารได้ กรุณาลองใหม่' : 'Failed to delete document.'
+  const handleDelete = async () => {
+    setIsPending(true);
+    try {
+      const res = await deleteDocumentAction(documentId);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          res.success ?? (isTh ? 'ลบเอกสารเรียบร้อยแล้ว' : 'Document deleted.')
         );
       }
-    });
+    } catch {
+      toast.error(
+        isTh ? 'ไม่สามารถลบเอกสารได้ กรุณาลองใหม่' : 'Failed to delete document.'
+      );
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
@@ -73,6 +74,7 @@ export function DeleteDocumentButton({
       }
       confirmLabel={t.common.delete}
       cancelLabel={t.common.cancel}
+      pending={isPending}
       onConfirm={handleDelete}
       trigger={
         <Button
@@ -369,7 +371,7 @@ export function UploadDocumentForm({
                 size="icon"
                 onClick={clearUploadedFile}
                 aria-label={t.docs.removeFile}
-                className="size-9"
+                className="size-11"
               >
                 <X className="size-4" strokeWidth={2} aria-hidden />
               </Button>

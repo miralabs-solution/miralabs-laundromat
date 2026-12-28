@@ -2,7 +2,7 @@
 
 import { Loader2, Pencil, Printer, QrCode, WashingMachine, X } from 'lucide-react';
 import Link from 'next/link';
-import { useActionState, useEffect, useState, useTransition } from 'react';
+import { useActionState, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
@@ -299,12 +299,17 @@ export function CreateBranchForm() {
   );
 }
 
-export function BranchCard({ branch }: { branch: Branch }) {
+function BranchEditForm({
+  branch,
+  onSuccess,
+}: {
+  branch: Branch;
+  onSuccess: () => void;
+}) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const [editing, setEditing] = useState(false);
   const [state, dispatch, isPending] = useActionState(updateBranchAction, INITIAL_STATE);
-  const [qrPending, startQrTransition] = useTransition();
+  const [qrPending, setQrPending] = useState(false);
 
   const [name, setName] = useState(branch.name);
   const [address, setAddress] = useState(branch.address ?? '');
@@ -316,49 +321,251 @@ export function BranchCard({ branch }: { branch: Branch }) {
   const [telegramChatId, setTelegramChatId] = useState(branch.telegramChatId ?? '');
   const [isActive, setIsActive] = useState(branch.isActive ? 'true' : 'false');
 
-  const syncFieldsFromBranch = () => {
-    setName(branch.name);
-    setAddress(branch.address ?? '');
-    setLat(branch.lat);
-    setLng(branch.lng);
-    setCheckinRadiusMeters(String(branch.checkinRadiusMeters));
-    setTelegramChatId(branch.telegramChatId ?? '');
-    setIsActive(branch.isActive ? 'true' : 'false');
-  };
-
   useEffect(() => {
     if (state.error) {
       toast.error(state.error);
     }
     if (state.success) {
       toast.success(state.success);
-      setEditing(false);
+      onSuccess();
     }
-  }, [state]);
+  }, [state, onSuccess]);
 
-  const handleRegenerateQr = () => {
-    startQrTransition(async () => {
-      try {
-        const res = await regenerateBranchQrAction(branch.id);
-        if (res.error) {
-          toast.error(res.error);
-        } else {
-          toast.success(
-            res.success ??
-              (isTh
-                ? 'สร้างรหัส QR เช็กอินใหม่เรียบร้อยแล้ว กรุณาพิมพ์แผ่น QR ใหม่'
-                : 'Branch check-in QR regenerated. Please print the new QR sheet.')
-          );
-        }
-      } catch {
-        toast.error(
-          isTh ? 'ไม่สามารถสร้าง QR ใหม่ได้ กรุณาลองอีกครั้ง' : 'Failed to regenerate QR code.'
+  const handleRegenerateQr = async () => {
+    setQrPending(true);
+    try {
+      const res = await regenerateBranchQrAction(branch.id);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          res.success ??
+            (isTh
+              ? 'สร้างรหัส QR เช็กอินใหม่เรียบร้อยแล้ว กรุณาพิมพ์แผ่น QR ใหม่'
+              : 'Branch check-in QR regenerated. Please print the new QR sheet.')
         );
       }
-    });
+    } catch {
+      toast.error(
+        isTh ? 'ไม่สามารถสร้าง QR ใหม่ได้ กรุณาลองอีกครั้ง' : 'Failed to regenerate QR code.'
+      );
+    } finally {
+      setQrPending(false);
+    }
   };
 
   const idPrefix = `branch-${branch.id}`;
+
+  return (
+    <div className="mt-5 border-t border-border pt-5">
+      <form action={dispatch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <input type="hidden" name="branchId" value={branch.id} />
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-name`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.branchName}
+          </label>
+          <Input
+            id={`${idPrefix}-name`}
+            name="name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label
+            htmlFor={`${idPrefix}-address`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.address}
+          </label>
+          <Input
+            id={`${idPrefix}-address`}
+            name="address"
+            type="text"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-lat`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.latitude}
+          </label>
+          <Input
+            id={`${idPrefix}-lat`}
+            name="lat"
+            type="number"
+            step="0.0000001"
+            min="-90"
+            max="90"
+            required
+            value={lat}
+            onChange={(e) => setLat(e.target.value)}
+            aria-describedby={`${idPrefix}-gps-hint`}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-lng`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.longitude}
+          </label>
+          <Input
+            id={`${idPrefix}-lng`}
+            name="lng"
+            type="number"
+            step="0.0000001"
+            min="-180"
+            max="180"
+            required
+            value={lng}
+            onChange={(e) => setLng(e.target.value)}
+            aria-describedby={`${idPrefix}-gps-hint`}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-radius`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.radiusMeters}
+          </label>
+          <Input
+            id={`${idPrefix}-radius`}
+            name="checkinRadiusMeters"
+            type="number"
+            min={10}
+            max={5000}
+            required
+            value={checkinRadiusMeters}
+            onChange={(e) => setCheckinRadiusMeters(e.target.value)}
+          />
+        </div>
+
+        <p
+          id={`${idPrefix}-gps-hint`}
+          className="text-caption text-muted-foreground sm:col-span-2 lg:col-span-3"
+        >
+          {t.branches.gpsHint}
+        </p>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-telegram`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.branches.telegramChatId}
+          </label>
+          <Input
+            id={`${idPrefix}-telegram`}
+            name="telegramChatId"
+            type="text"
+            value={telegramChatId}
+            onChange={(e) => setTelegramChatId(e.target.value)}
+            aria-describedby={`${idPrefix}-telegram-hint`}
+          />
+          <p
+            id={`${idPrefix}-telegram-hint`}
+            className="mt-1 text-caption text-muted-foreground"
+          >
+            {t.branches.telegramHint}
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-status`}
+            className="mb-1.5 block text-supporting font-semibold text-foreground"
+          >
+            {t.common.status}
+          </label>
+          <Select
+            id={`${idPrefix}-status`}
+            name="isActive"
+            value={isActive}
+            onChange={(e) => setIsActive(e.target.value)}
+          >
+            <option value="true">{t.common.active}</option>
+            <option value="false">{t.common.inactive}</option>
+          </Select>
+        </div>
+
+        <div className="flex flex-col justify-end gap-2">
+          {state.error && <Alert tone="error">{state.error}</Alert>}
+          <Button
+            type="submit"
+            disabled={isPending}
+            aria-busy={isPending}
+            className="w-full"
+          >
+            {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
+            {isPending ? t.common.saving : t.branches.saveChanges}
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-4 flex justify-end border-t border-border pt-4">
+        <ConfirmDialog
+          destructive
+          title={
+            isTh
+              ? `สร้าง QR เช็กอินใหม่สำหรับ "${branch.name}" ใช่หรือไม่?`
+              : `Regenerate Check-In QR for "${branch.name}"?`
+          }
+          description={
+            isTh
+              ? 'สติกเกอร์ QR เช็กอินที่พิมพ์ติดหน้าร้านไว้เดิมจะใช้งานไม่ได้ทันที พนักงานต้องสแกนจากแผ่น QR ใหม่เท่านั้น'
+              : 'Printed check-in QR stickers currently posted at this branch will stop working immediately. You will need to print and replace them.'
+          }
+          confirmLabel={t.branches.regenerateQr}
+          cancelLabel={t.common.cancel}
+          pending={qrPending}
+          onConfirm={handleRegenerateQr}
+          trigger={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={qrPending}
+              aria-busy={qrPending}
+            >
+              {qrPending ? (
+                <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+              ) : (
+                <QrCode className="size-4" strokeWidth={2} aria-hidden />
+              )}
+              {qrPending ? t.common.pleaseWait : t.branches.regenerateQr}
+            </Button>
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+export function BranchCard({
+  branch,
+  canEdit = true,
+}: {
+  branch: Branch;
+  canEdit?: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const closeEdit = useCallback(() => setEditing(false), []);
 
   return (
     <Card>
@@ -416,225 +623,30 @@ export function BranchCard({ branch }: { branch: Branch }) {
             <Printer className="size-4" strokeWidth={2} aria-hidden />
             {t.branches.printQrSheet}
           </Link>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              syncFieldsFromBranch();
-              setEditing((v) => !v);
-            }}
-          >
-            {editing ? (
-              <>
-                <X className="size-4" strokeWidth={2} aria-hidden />
-                {t.common.cancel}
-              </>
-            ) : (
-              <>
-                <Pencil className="size-4" strokeWidth={2} aria-hidden />
-                {t.common.edit}
-              </>
-            )}
-          </Button>
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditing((v) => !v)}
+            >
+              {editing ? (
+                <>
+                  <X className="size-4" strokeWidth={2} aria-hidden />
+                  {t.common.cancel}
+                </>
+              ) : (
+                <>
+                  <Pencil className="size-4" strokeWidth={2} aria-hidden />
+                  {t.common.edit}
+                </>
+              )}
+            </Button>
+          )}
         </div>
       </div>
 
-      {editing && (
-        <div className="mt-5 border-t border-border pt-5">
-          <form action={dispatch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <input type="hidden" name="branchId" value={branch.id} />
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-name`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.branchName}
-              </label>
-              <Input
-                id={`${idPrefix}-name`}
-                name="name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label
-                htmlFor={`${idPrefix}-address`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.address}
-              </label>
-              <Input
-                id={`${idPrefix}-address`}
-                name="address"
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-lat`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.latitude}
-              </label>
-              <Input
-                id={`${idPrefix}-lat`}
-                name="lat"
-                type="number"
-                step="0.0000001"
-                min="-90"
-                max="90"
-                required
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                aria-describedby={`${idPrefix}-gps-hint`}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-lng`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.longitude}
-              </label>
-              <Input
-                id={`${idPrefix}-lng`}
-                name="lng"
-                type="number"
-                step="0.0000001"
-                min="-180"
-                max="180"
-                required
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                aria-describedby={`${idPrefix}-gps-hint`}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-radius`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.radiusMeters}
-              </label>
-              <Input
-                id={`${idPrefix}-radius`}
-                name="checkinRadiusMeters"
-                type="number"
-                min={10}
-                max={5000}
-                required
-                value={checkinRadiusMeters}
-                onChange={(e) => setCheckinRadiusMeters(e.target.value)}
-              />
-            </div>
-
-            <p
-              id={`${idPrefix}-gps-hint`}
-              className="text-caption text-muted-foreground sm:col-span-2 lg:col-span-3"
-            >
-              {t.branches.gpsHint}
-            </p>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-telegram`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.branches.telegramChatId}
-              </label>
-              <Input
-                id={`${idPrefix}-telegram`}
-                name="telegramChatId"
-                type="text"
-                value={telegramChatId}
-                onChange={(e) => setTelegramChatId(e.target.value)}
-                aria-describedby={`${idPrefix}-telegram-hint`}
-              />
-              <p
-                id={`${idPrefix}-telegram-hint`}
-                className="mt-1 text-caption text-muted-foreground"
-              >
-                {t.branches.telegramHint}
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-status`}
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
-              >
-                {t.common.status}
-              </label>
-              <Select
-                id={`${idPrefix}-status`}
-                name="isActive"
-                value={isActive}
-                onChange={(e) => setIsActive(e.target.value)}
-              >
-                <option value="true">{t.common.active}</option>
-                <option value="false">{t.common.inactive}</option>
-              </Select>
-            </div>
-
-            <div className="flex flex-col justify-end gap-2">
-              {state.error && <Alert tone="error">{state.error}</Alert>}
-              <Button
-                type="submit"
-                disabled={isPending}
-                aria-busy={isPending}
-                className="w-full"
-              >
-                {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
-                {isPending ? t.common.saving : t.branches.saveChanges}
-              </Button>
-            </div>
-          </form>
-
-          <div className="mt-4 flex justify-end border-t border-border pt-4">
-            <ConfirmDialog
-              destructive
-              title={
-                isTh
-                  ? `สร้าง QR เช็กอินใหม่สำหรับ "${branch.name}" ใช่หรือไม่?`
-                  : `Regenerate Check-In QR for "${branch.name}"?`
-              }
-              description={
-                isTh
-                  ? 'สติกเกอร์ QR เช็กอินที่พิมพ์ติดหน้าร้านไว้เดิมจะใช้งานไม่ได้ทันที พนักงานต้องสแกนจากแผ่น QR ใหม่เท่านั้น'
-                  : 'Printed check-in QR stickers currently posted at this branch will stop working immediately. You will need to print and replace them.'
-              }
-              confirmLabel={t.branches.regenerateQr}
-              cancelLabel={t.common.cancel}
-              onConfirm={handleRegenerateQr}
-              trigger={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={qrPending}
-                  aria-busy={qrPending}
-                >
-                  {qrPending ? (
-                    <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
-                  ) : (
-                    <QrCode className="size-4" strokeWidth={2} aria-hidden />
-                  )}
-                  {qrPending ? t.common.pleaseWait : t.branches.regenerateQr}
-                </Button>
-              }
-            />
-          </div>
-        </div>
+      {canEdit && editing && (
+        <BranchEditForm branch={branch} onSuccess={closeEdit} />
       )}
     </Card>
   );

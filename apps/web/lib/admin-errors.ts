@@ -43,14 +43,19 @@ const EXACT_ADMIN_ERROR_MAP: Array<{ match: string; th: string; en: string }> = 
     en: 'Only owners, managers, or technicians can update tickets.',
   },
   {
-    match: 'Only owners or managers can manage documents.',
+    match: 'Only owners or managers can upload or delete documents.',
     th: 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถจัดการเอกสารได้',
-    en: 'Only owners or managers can manage documents.',
+    en: 'Only owners or managers can upload or delete documents.',
   },
   {
-    match: 'Only owners or managers can access financial data.',
+    match: 'Only owners or managers can access financial records.',
     th: 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเข้าถึงข้อมูลการเงินได้',
-    en: 'Only owners or managers can access financial data.',
+    en: 'Only owners or managers can access financial records.',
+  },
+  {
+    match: 'Only owners or managers can modify assets.',
+    th: 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถจัดการเครื่องและอุปกรณ์ได้',
+    en: 'Only owners or managers can modify assets.',
   },
   {
     match: 'Organization name must be at least 2 characters',
@@ -186,6 +191,26 @@ const EXACT_ADMIN_ERROR_MAP: Array<{ match: string; th: string; en: string }> = 
     match: 'Owner accounts do not use staff PINs.',
     th: 'บัญชีเจ้าของร้านไม่ได้ใช้งานรหัส PIN พนักงาน',
     en: 'Owner accounts do not use staff PINs.',
+  },
+  {
+    match: 'Only maid accounts use staff PINs.',
+    th: 'เฉพาะบัญชีแม่บ้านเท่านั้นที่ใช้งานรหัส PIN พนักงาน',
+    en: 'Only maid accounts use staff PINs.',
+  },
+  {
+    match: 'Only organization owners can manage manager accounts.',
+    th: 'เฉพาะเจ้าของร้านเท่านั้นที่สามารถจัดการบัญชีผู้จัดการได้',
+    en: 'Only organization owners can manage manager accounts.',
+  },
+  {
+    match: 'Owner accounts cannot be restricted to specific branches.',
+    th: 'ไม่สามารถจำกัดสาขาของบัญชีเจ้าของร้านได้',
+    en: 'Owner accounts cannot be restricted to specific branches.',
+  },
+  {
+    match: 'This staff account has been deactivated.',
+    th: 'บัญชีพนักงานนี้ถูกปิดใช้งานแล้ว',
+    en: 'This staff account has been deactivated.',
   },
   {
     match: 'Team member not found in your organization.',

@@ -346,6 +346,17 @@ export function createOrgUseCases({
       }
 
       try {
+        const targetRole = await repo.findMemberRoleInOrg(ctx.orgId, parsed.data.userId);
+        if (!targetRole) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        if (targetRole === 'owner') {
+          return err(new ForbiddenError('Owner accounts cannot be restricted to specific branches.'));
+        }
+        if (ctx.role !== 'owner' && targetRole === 'manager') {
+          return err(new ForbiddenError('Only organization owners can manage manager accounts.'));
+        }
+
         const branch = await repo.findBranchById(ctx.orgId, parsed.data.branchId);
         if (!branch) {
           return err(new NotFoundError('Target branch not found in organization.'));
@@ -369,6 +380,17 @@ export function createOrgUseCases({
     ): Promise<Result<{ removed: boolean }, AppError>> {
       try {
         assertCanManageBranch(ctx);
+        const targetRole = await repo.findMemberRoleInOrg(ctx.orgId, userId);
+        if (!targetRole) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        if (targetRole === 'owner') {
+          return err(new ForbiddenError('Owner accounts cannot be restricted to specific branches.'));
+        }
+        if (ctx.role !== 'owner' && targetRole === 'manager') {
+          return err(new ForbiddenError('Only organization owners can manage manager accounts.'));
+        }
+
         const removed = await repo.unassignUserFromBranch(ctx.orgId, branchId, userId);
         if (!removed) {
           return err(new NotFoundError('Branch assignment not found.'));
@@ -423,6 +445,9 @@ export function createOrgUseCases({
         if (targetRole === 'owner') {
           return err(new ForbiddenError('Owner accounts cannot be deactivated.'));
         }
+        if (ctx.role !== 'owner' && targetRole === 'manager') {
+          return err(new ForbiddenError('Only organization owners can manage manager accounts.'));
+        }
 
         const updated = await repo.setUserActiveStatus(
           ctx.orgId,
@@ -469,8 +494,8 @@ export function createOrgUseCases({
         if (!targetRole) {
           return err(new NotFoundError('Team member not found in your organization.'));
         }
-        if (targetRole === 'owner') {
-          return err(new ForbiddenError('Owner accounts do not use staff PINs.'));
+        if (targetRole !== 'maid') {
+          return err(new ForbiddenError('Only maid accounts use staff PINs.'));
         }
 
         const pinHash = maidCrypto.hashPin(parsed.data.pin);
@@ -610,7 +635,11 @@ export function createOrgUseCases({
         pinRateLimiter.assertAllowed(normalizedPhone);
 
         const creds = await repo.findMaidCredentialsByPhone(normalizedPhone);
-        if (!creds || !maidCrypto.verifyPinHash(parsed.data.pin, creds.pinHash)) {
+        if (
+          !creds ||
+          creds.role !== 'maid' ||
+          !maidCrypto.verifyPinHash(parsed.data.pin, creds.pinHash)
+        ) {
           pinRateLimiter.recordFailure(normalizedPhone);
           return err(new UnauthorizedError('Invalid phone number or PIN.'));
         }
@@ -631,6 +660,38 @@ export function createOrgUseCases({
         });
       } catch (error) {
         return err(toAppError(error, 'Failed to verify maid PIN.'));
+      }
+    },
+
+    async getMemberSessionStatus(
+      orgId: string,
+      userId: string
+    ): Promise<
+      Result<
+        { userId: string; orgId: string; role: OrgMembership['role']; isActive: boolean } | null,
+        AppError
+      >
+    > {
+      if (!orgId.trim() || !userId.trim()) {
+        return ok(null);
+      }
+      try {
+        const status = await repo.findActiveMemberSession(orgId, userId);
+        return ok(status);
+      } catch (error) {
+        return err(toAppError(error, 'Failed to verify member session status.'));
+      }
+    },
+
+    async getUserActiveStatus(userId: string): Promise<Result<boolean | null, AppError>> {
+      if (!userId.trim()) {
+        return ok(null);
+      }
+      try {
+        const isActive = await repo.findUserActiveStatus(userId);
+        return ok(isActive);
+      } catch (error) {
+        return err(toAppError(error, 'Failed to look up user active status.'));
       }
     },
   };

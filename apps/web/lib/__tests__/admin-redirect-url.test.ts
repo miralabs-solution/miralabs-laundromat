@@ -67,4 +67,55 @@ describe('resolveAppBaseUrl', () => {
   it('falls back to http://localhost:3000 when no env or headers are provided', () => {
     expect(resolveAppBaseUrl({})).toBe('http://localhost:3000');
   });
+
+  it('accepts valid RFC host[:port] values including subdomains, custom ports, and IPv6 localhost', () => {
+    expect(resolveAppBaseUrl({ host: 'laundromat-ops.vercel.app' })).toBe(
+      'https://laundromat-ops.vercel.app'
+    );
+    expect(resolveAppBaseUrl({ host: 'localhost:3000' })).toBe('http://localhost:3000');
+    expect(resolveAppBaseUrl({ host: 'sub.domain.co.th:8443' })).toBe(
+      'https://sub.domain.co.th:8443'
+    );
+    expect(resolveAppBaseUrl({ host: '[::1]:3000' })).toBe('http://[::1]:3000');
+  });
+
+  it('rejects host header injection payloads and falls back to http://localhost:3000', () => {
+    const adversarialHosts = [
+      'evil.com/phish?x=',
+      'legit.com@evil.com',
+      'evil.com\r\nX-Injected: 1',
+      'evil.com\nX-Injected: 1',
+      'evil.com\r\n',
+      'evil.com path',
+      'evil.com#fragment',
+      'evil.com?query=1',
+      'evil.com\\@legit.com',
+      'http://evil.com',
+      'https://evil.com',
+      'example.com:99999',
+      'example.com:0',
+      'example.com:abc',
+      'example.com:08080',
+      '-bad-host.com',
+      'bad..host.com',
+    ];
+
+    for (const host of adversarialHosts) {
+      expect(resolveAppBaseUrl({ forwardedHost: host })).toBe('http://localhost:3000');
+      expect(resolveAppBaseUrl({ host })).toBe('http://localhost:3000');
+    }
+
+    expect(
+      resolveAppBaseUrl({
+        host: 'laundromat-ops.vercel.app',
+        forwardedProto: 'javascript',
+      })
+    ).toBe('http://localhost:3000');
+    expect(
+      resolveAppBaseUrl({
+        host: 'laundromat-ops.vercel.app',
+        forwardedProto: 'https\r\nX-Test: 1',
+      })
+    ).toBe('http://localhost:3000');
+  });
 });

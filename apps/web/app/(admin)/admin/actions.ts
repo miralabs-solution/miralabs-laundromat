@@ -72,13 +72,25 @@ export async function signInOwnerAction(
   let redirectTarget = '/admin/branches';
   try {
     const result = await container.auth.signInOwner({ email, password });
-    await setSessionCookie(result.sessionToken);
     const authUser = await container.auth
       .getAuthenticatedUser(result.sessionToken)
       .catch(() => null);
     if (authUser?.tenant) {
+      const statusResult = await container.org.getMemberSessionStatus(
+        authUser.tenant.orgId,
+        authUser.userId
+      );
+      if (
+        statusResult.isOk() &&
+        (!statusResult.value || !statusResult.value.isActive)
+      ) {
+        return {
+          error: localizeAdminError('This staff account has been deactivated.', locale),
+        };
+      }
       redirectTarget = nextPath;
     }
+    await setSessionCookie(result.sessionToken);
   } catch (error) {
     return {
       error: localizeAdminError(

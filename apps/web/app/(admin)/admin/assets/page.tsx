@@ -21,6 +21,7 @@ export default async function AssetsPage({
     ? `/admin/assets?branchId=${encodeURIComponent(branchId)}`
     : '/admin/assets';
   const ctx = await requireTenantContextOrRedirect(nextPath);
+  const canManageAssets = ctx.role === 'owner' || ctx.role === 'manager';
   const isTh = locale === 'th';
 
   const [branchesResult, assetsResult] = await Promise.all([
@@ -64,12 +65,14 @@ export default async function AssetsPage({
           <p className="text-body font-semibold text-foreground">
             {t.branches.noBranchesYet}
           </p>
-          <Link
-            href="/admin/branches"
-            className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
-          >
-            {t.branches.title}
-          </Link>
+          {canManageAssets && (
+            <Link
+              href="/admin/branches"
+              className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+            >
+              {t.branches.title}
+            </Link>
+          )}
         </Card>
       ) : (
         <>
@@ -104,7 +107,18 @@ export default async function AssetsPage({
             ))}
           </nav>
 
-          <CreateAssetForm branches={branches} defaultBranchId={branchId} />
+          {canManageAssets ? (
+            <CreateAssetForm branches={branches} defaultBranchId={branchId} />
+          ) : (
+            <Alert
+              tone="info"
+              title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+            >
+              {isTh
+                ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่ม แก้ไข หรือลบเครื่องและอุปกรณ์ได้'
+                : 'Only owners or managers can add, edit, or delete machines and assets.'}
+            </Alert>
+          )}
 
           {assetsResult.isErr() ? (
             <Alert tone="error">
@@ -124,6 +138,7 @@ export default async function AssetsPage({
                     key={asset.id}
                     asset={asset}
                     branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
+                    canEdit={canManageAssets}
                   />
                 ))
               )}

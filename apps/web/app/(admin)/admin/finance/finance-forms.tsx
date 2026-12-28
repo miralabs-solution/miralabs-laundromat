@@ -354,7 +354,7 @@ export function QuickAddTransactionForm({
                 size="icon"
                 onClick={clearReceiptFile}
                 aria-label={t.finance.removeFile}
-                className="size-9"
+                className="size-11"
               >
                 <X className="size-4" strokeWidth={2} aria-hidden />
               </Button>

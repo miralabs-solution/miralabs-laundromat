@@ -338,6 +338,41 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
     }
   }
 
+  async findActiveMemberSession(
+    orgId: string,
+    userId: string
+  ): Promise<{ userId: string; orgId: string; role: OrgRole; isActive: boolean } | null> {
+    try {
+      const [row] = await this.db
+        .select({
+          userId: users.id,
+          orgId: orgMemberships.orgId,
+          role: orgMemberships.role,
+          isActive: users.isActive,
+        })
+        .from(orgMemberships)
+        .innerJoin(users, eq(orgMemberships.userId, users.id))
+        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
+        .limit(1);
+      return row ?? null;
+    } catch (error) {
+      translatePgError(error, 'Failed to verify active member session.');
+    }
+  }
+
+  async findUserActiveStatus(userId: string): Promise<boolean | null> {
+    try {
+      const [row] = await this.db
+        .select({ isActive: users.isActive })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return row ? row.isActive : null;
+    } catch (error) {
+      translatePgError(error, 'Failed to look up user active status.');
+    }
+  }
+
   async setUserActiveStatus(
     orgId: string,
     userId: string,
@@ -481,7 +516,13 @@ export class DrizzleOrgRepository implements OrgRepositoryPort {
         })
         .from(users)
         .innerJoin(orgMemberships, eq(orgMemberships.userId, users.id))
-        .where(eq(users.phone, phone))
+        .where(
+          and(
+            eq(users.phone, phone),
+            eq(orgMemberships.role, 'maid'),
+            eq(users.isActive, true)
+          )
+        )
         .limit(1);
 
       if (!row) {

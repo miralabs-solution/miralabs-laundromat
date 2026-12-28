@@ -227,12 +227,14 @@ export default async function AdminDashboardPage() {
             <h2 className="text-section text-foreground">
               {t.dashboard.todayCheckInTitle}
             </h2>
-            <Link
-              href="/admin/branches"
-              className="inline-flex min-h-[44px] items-center px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
-            >
-              {t.nav.branches}
-            </Link>
+            {(ctx.role === 'owner' || ctx.role === 'manager') && (
+              <Link
+                href="/admin/branches"
+                className="inline-flex min-h-[44px] items-center px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+              >
+                {t.nav.branches}
+              </Link>
+            )}
           </div>
 
           {branchesResult.isErr() || todayAttendanceResult.isErr() ? (

@@ -13,6 +13,7 @@ export default async function ChecklistsPage() {
     getServerI18n(),
   ]);
   const isTh = locale === 'th';
+  const canManageChecklists = ctx.role === 'owner' || ctx.role === 'manager';
 
   const [branchesResult, templatesResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -33,7 +34,16 @@ export default async function ChecklistsPage() {
         </p>
       </div>
 
-      {branchesResult.isErr() ? (
+      {!canManageChecklists ? (
+        <Alert
+          tone="info"
+          title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+        >
+          {isTh
+            ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่ม แก้ไข หรือลบแม่แบบเช็กลิสต์ได้'
+            : 'Only owners or managers can add, edit, or delete checklist templates.'}
+        </Alert>
+      ) : branchesResult.isErr() ? (
         <Alert tone="error">
           {isTh
             ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
@@ -78,6 +88,7 @@ export default async function ChecklistsPage() {
                     ? branchNameById.get(tpl.branchId) ?? t.common.branch
                     : t.common.allBranches
                 }
+                canEdit={canManageChecklists}
               />
             ))}
           </div>

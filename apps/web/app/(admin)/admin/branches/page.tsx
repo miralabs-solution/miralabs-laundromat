@@ -37,6 +37,7 @@ export default async function BranchesPage() {
   }
 
   const ctx = authUser.tenant;
+  const canManageBranches = ctx.role === 'owner' || ctx.role === 'manager';
   const [orgResult, branchesResult] = await Promise.all([
     container.org.getOrganization(ctx),
     container.org.listBranches(ctx),
@@ -72,7 +73,18 @@ export default async function BranchesPage() {
         </Alert>
       )}
 
-      <CreateBranchForm />
+      {canManageBranches ? (
+        <CreateBranchForm />
+      ) : (
+        <Alert
+          tone="info"
+          title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
+        >
+          {isTh
+            ? 'เฉพาะเจ้าของร้านหรือผู้จัดการเท่านั้นที่สามารถเพิ่มหรือแก้ไขข้อมูลสาขาได้'
+            : 'Only owners or managers can add or edit branch settings.'}
+        </Alert>
+      )}
 
       {branchesResult.isOk() && (
         <section className="space-y-4">
@@ -83,7 +95,13 @@ export default async function BranchesPage() {
               </p>
             </Card>
           ) : (
-            branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)
+            branches.map((branch) => (
+              <BranchCard
+                key={branch.id}
+                branch={branch}
+                canEdit={canManageBranches}
+              />
+            ))
           )}
         </section>
       )}
