@@ -1,17 +1,17 @@
 'use client';
 
 import {
-  ArrowLeft,
   Camera,
   CheckCircle2,
   Loader2,
   QrCode,
   Send,
   Store,
+  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { isAppError } from '@laundro/kernel';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { AssetQrLookupResult, TicketSeverity } from '@laundro/mod-asset';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonClasses } from '@/components/ui/button';
@@ -19,7 +19,18 @@ import { Card } from '@/components/ui/card';
 import { Input, Textarea } from '@/components/ui/input';
 import { createWebDeviceAdapter } from '@/lib/device-web';
 import { useI18n } from '@/lib/i18n/client';
+import { localizeMaidError } from '@/lib/maid-errors';
+import { uploadMaidPhoto } from '@/lib/maid-upload';
+import { MaidPageHeader } from '../_components/maid-page-header';
 import { createTicketAction, lookupAssetByQrAction } from '../actions';
+
+const MAX_TICKET_PHOTOS = 5;
+
+interface AttachedPhoto {
+  key: string;
+  previewUrl: string;
+  sizeBytes: number;
+}
 
 function extractToken(raw: string): string {
   const trimmed = raw.trim();
@@ -33,19 +44,16 @@ function extractToken(raw: string): string {
   return trimmed;
 }
 
-async function uploadTicketPhotoBlob(blob: Blob, branchId: string): Promise<string> {
-  const form = new FormData();
-  form.append('file', blob, 'ticket.webp');
-  form.append('branchId', branchId);
-  form.append('module', 'asset');
-
-  const res = await fetch('/api/maid/upload', { method: 'POST', body: form });
-  const data = (await res.json()) as { fileKey?: string; error?: string };
-  if (!res.ok || !data.fileKey) {
-    throw new Error(data.error ?? 'Photo upload failed.');
-  }
-  return data.fileKey;
+function formatFileSizeKb(bytes: number): string {
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+const SEVERITY_ACTIVE_CLASSES: Record<TicketSeverity, string> = {
+  low: 'border-2 border-neutral bg-neutral-soft text-foreground',
+  medium: 'border-2 border-primary bg-ice text-primary-strong',
+  high: 'border-2 border-warning bg-warning-soft text-warning',
+  critical: 'border-2 border-error bg-error-soft text-error',
+};
 
 export function ReportIssueClient({
   defaultBranchId,
@@ -83,41 +91,82 @@ export function ReportIssueClient({
     { value: 'critical', label: t.tickets.severities.critical },
   ];
 
-  const [mode, setMode] = useState<'asset' | 'general'>(initialAsset ? 'asset' : 'asset');
+  const [mode, setMode] = useState<'asset' | 'general'>('asset');
   const [selectedAsset, setSelectedAsset] = useState<AssetQrLookupResult | null>(initialAsset);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<TicketSeverity>('medium');
-  const [photoKeys, setPhotoKeys] = useState<string[]>([]);
-  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<AttachedPhoto[]>([]);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const step1Ref = useRef<HTMLDivElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const photosRef = useRef<AttachedPhoto[]>([]);
+  photosRef.current = photos;
+
+  useEffect(() => {
+    return () => {
+      for (const photo of photosRef.current) {
+        URL.revokeObjectURL(photo.previewUrl);
+      }
+    };
+  }, []);
+
   const effectiveBranchId = selectedAsset?.branchId ?? defaultBranchId ?? '';
+
+  const showError = (message: string, scrollTarget?: HTMLElement | null) => {
+    setError(message);
+    toast.error(message);
+    requestAnimationFrame(() => {
+      (scrollTarget ?? errorRef.current)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
 
   const handleScanMachineQr = async () => {
     setError(null);
     setBusyLabel(isTh ? 'กำลังสแกน QR เครื่อง…' : 'Scanning Machine QR…');
     try {
-      const scanned = await device.scanQrCode();
+      const scanned = await device.scanQrCode({
+        title: t.maid.scanMachineQr,
+        cancelLabel: t.common.cancel,
+        locale,
+      });
+      if (!scanned) {
+        return;
+      }
+
       const token = extractToken(scanned);
       const res = await lookupAssetByQrAction(token);
       if (res.error || !res.asset) {
-        setError(
-          res.error ?? (isTh ? 'ไม่พบรหัสเครื่องจาก QR นี้' : 'Machine QR not recognized.')
+        showError(
+          localizeMaidError(
+            res.error,
+            locale,
+            isTh ? 'ไม่พบรหัสเครื่องจาก QR นี้' : 'Machine QR not recognized.'
+          )
         );
         return;
       }
       setMode('asset');
       setSelectedAsset(res.asset);
+      toast.success(
+        isTh
+          ? `เลือกเครื่อง ${res.asset.code} — ${res.asset.name} แล้ว`
+          : `Selected ${res.asset.code} — ${res.asset.name}`
+      );
     } catch (err) {
-      setError(
-        isAppError(err)
-          ? err.message
-          : isTh
-            ? 'ไม่สามารถสแกน QR Code ได้'
-            : 'Unable to scan QR code.'
+      showError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ไม่สามารถสแกน QR Code ได้' : 'Unable to scan QR code.'
+        )
       );
     } finally {
       setBusyLabel(null);
@@ -125,32 +174,92 @@ export function ReportIssueClient({
   };
 
   const handleSnapPhoto = async () => {
-    if (!effectiveBranchId) {
-      setError(
+    if (photos.length >= MAX_TICKET_PHOTOS) {
+      showError(
         isTh
-          ? 'กรุณาสแกน QR เครื่อง หรือเลือก "ปัญหาทั่วไปหน้าร้าน" ก่อน'
-          : 'Please scan a machine QR or select General Shop Issue first.'
+          ? `แนบรูปได้สูงสุด ${MAX_TICKET_PHOTOS} รูปเท่านั้น`
+          : `You can attach up to ${MAX_TICKET_PHOTOS} photos maximum.`
       );
       return;
     }
+    if (!effectiveBranchId) {
+      showError(
+        isTh
+          ? 'กรุณาสแกน QR เครื่อง หรือเลือก "ปัญหาทั่วไปหน้าร้าน" ก่อน'
+          : 'Please scan a machine QR or select General Shop Issue first.',
+        step1Ref.current
+      );
+      return;
+    }
+
     setError(null);
     setBusyLabel(isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…');
+    let capturedPreviewUrl: string | null = null;
     try {
-      const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
-      const fileKey = await uploadTicketPhotoBlob(captured.blob, effectiveBranchId);
-      setPhotoKeys((prev) => [...prev, fileKey]);
-      setPhotoPreviews((prev) => [...prev, captured.previewUrl]);
+      const captured = await device.captureCompressedPhoto({
+        maxWidth: 1280,
+        quality: 0.75,
+        locale,
+      });
+      if (!captured) {
+        return;
+      }
+      capturedPreviewUrl = captured.previewUrl;
+
+      const fileKey = await uploadMaidPhoto({
+        blob: captured.blob,
+        branchId: effectiveBranchId,
+        module: 'asset',
+        filename: 'ticket.webp',
+        locale,
+      });
+
+      setPhotos((prev) => {
+        if (prev.length >= MAX_TICKET_PHOTOS) {
+          URL.revokeObjectURL(captured.previewUrl);
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            key: fileKey,
+            previewUrl: captured.previewUrl,
+            sizeBytes: captured.blob.size,
+          },
+        ];
+      });
+      capturedPreviewUrl = null;
+      toast.success(
+        isTh
+          ? `แนบรูปแล้ว (${formatFileSizeKb(captured.blob.size)})`
+          : `Photo attached (${formatFileSizeKb(captured.blob.size)}).`
+      );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isTh
-            ? 'อัปโหลดรูปไม่สำเร็จ'
-            : 'Photo upload failed.'
+      if (capturedPreviewUrl) {
+        URL.revokeObjectURL(capturedPreviewUrl);
+      }
+      showError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'อัปโหลดรูปไม่สำเร็จ' : 'Photo upload failed.'
+        )
       );
     } finally {
       setBusyLabel(null);
     }
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    setPhotos((prev) => {
+      const target = prev[index];
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+    setError(null);
+    toast.info(isTh ? 'ลบรูปแล้ว' : 'Photo removed.');
   };
 
   const handleSubmit = async () => {
@@ -159,18 +268,28 @@ export function ReportIssueClient({
     const trimmedDesc = description.trim() || trimmedTitle;
 
     if (mode === 'asset' && !selectedAsset) {
-      setError(
+      showError(
         isTh
           ? 'กรุณาสแกน QR เครื่อง หรือแตะ "ปัญหาทั่วไปหน้าร้าน"'
-          : 'Scan a machine QR code or tap "General Shop Issue".'
+          : 'Scan a machine QR code or tap "General Shop Issue".',
+        step1Ref.current
       );
       return;
     }
     if (!trimmedTitle) {
-      setError(
+      showError(
         isTh
           ? 'กรุณาเลือกอาการเสีย หรือพิมพ์หัวข้อปัญหา'
-          : 'Please pick a symptom or enter a short issue title.'
+          : 'Please pick a symptom or enter a short issue title.',
+        titleInputRef.current
+      );
+      return;
+    }
+    if (photos.length > MAX_TICKET_PHOTOS) {
+      showError(
+        isTh
+          ? `แนบรูปได้สูงสุด ${MAX_TICKET_PHOTOS} รูปเท่านั้น`
+          : `You can attach up to ${MAX_TICKET_PHOTOS} photos maximum.`
       );
       return;
     }
@@ -183,19 +302,38 @@ export function ReportIssueClient({
         title: trimmedTitle,
         description: trimmedDesc,
         severity,
-        photoKeys,
+        photoKeys: photos.map((p) => p.key),
       });
 
       if (res.error) {
-        setError(res.error);
+        showError(localizeMaidError(res.error, locale));
         return;
       }
 
+      toast.success(
+        isTh ? 'ส่งใบแจ้งซ่อมเรียบร้อยแล้ว' : 'Issue report submitted.'
+      );
       setSubmittedId(res.ticketId ?? 'submitted');
+    } catch (err) {
+      showError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh
+            ? 'ส่งใบแจ้งซ่อมไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่'
+            : 'Unable to submit issue report. Please check your connection and try again.'
+        )
+      );
     } finally {
       setBusyLabel(null);
     }
   };
+
+  const translatedCategory = selectedAsset
+    ? (t.assets.categories[
+        selectedAsset.category as keyof typeof t.assets.categories
+      ] ?? selectedAsset.category)
+    : null;
 
   if (submittedId) {
     return (
@@ -204,107 +342,134 @@ export function ReportIssueClient({
           <CheckCircle2 className="size-6" strokeWidth={2} aria-hidden />
         </div>
         <h1 className="mt-3 text-title text-foreground">
-          {isTh ? 'ส่งใบแจ้งซ่อมเรียบร้อยแล้ว' : 'Issue Reported'}
+          {t.maid.ticketSubmittedTitle}
         </h1>
         <p className="mt-1 text-supporting text-muted-foreground">
-          {isTh
-            ? 'ระบบได้แจ้งเตือนไปยังเจ้าของร้านผ่าน Telegram แล้ว'
-            : 'The shop owner has been alerted via Telegram.'}
+          {t.maid.ticketSubmittedDesc}
         </p>
         <div className="mt-6 flex flex-col gap-3">
           <Button
             size="lg"
             onClick={() => {
+              for (const photo of photos) {
+                URL.revokeObjectURL(photo.previewUrl);
+              }
               setSubmittedId(null);
+              setMode('asset');
+              setSelectedAsset(null);
+              setSeverity('medium');
               setTitle('');
               setDescription('');
-              setPhotoKeys([]);
-              setPhotoPreviews([]);
+              setPhotos([]);
+              setError(null);
             }}
             className="w-full"
           >
-            {isTh ? 'แจ้งปัญหาเพิ่มเติม' : 'Report Another Issue'}
+            {t.maid.reportAnotherIssue}
           </Button>
           <Link
             href="/maid"
             className={buttonClasses({ variant: 'outline', size: 'lg', className: 'w-full' })}
           >
-            {isTh ? 'กลับหน้าหลักกะงาน' : 'Back to Shift Home'}
+            {t.maid.backToShiftHome}
           </Link>
         </div>
       </Card>
     );
   }
 
+  const isAssetSelected = mode === 'asset' && Boolean(selectedAsset);
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-caption font-semibold text-primary-strong">{t.nav.tickets}</p>
-          <h1 className="mt-0.5 text-title text-foreground">{t.maid.reportTitle}</h1>
-        </div>
-        <Link href="/maid" className={buttonClasses({ variant: 'outline', size: 'sm' })}>
-          <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
-          {t.common.back}
-        </Link>
-      </div>
-
-      {error && <Alert tone="error">{error}</Alert>}
+      <MaidPageHeader
+        backHref="/maid"
+        eyebrow={t.nav.tickets}
+        title={t.maid.reportTitle}
+      />
 
       {/* Tap 1: Target Machine or General Shop Issue */}
-      <Card className="space-y-3">
-        <p className="text-supporting font-semibold text-foreground">{t.maid.step1Scan}</p>
+      <div ref={step1Ref}>
+        <Card className="space-y-3">
+          <p id="report-target-label" className="text-supporting font-semibold text-foreground">
+            {t.maid.step1Scan}
+          </p>
 
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={Boolean(busyLabel)}
-            onClick={handleScanMachineQr}
-            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 text-supporting font-semibold transition-colors duration-150 ${
-              mode === 'asset'
-                ? 'border-2 border-primary bg-ice text-primary-strong'
-                : 'border-border bg-paper text-foreground hover:bg-muted'
-            }`}
+          <div
+            role="group"
+            aria-labelledby="report-target-label"
+            className="grid grid-cols-2 gap-3"
           >
-            <QrCode className="size-5" strokeWidth={2} aria-hidden />
-            <span>{isTh ? 'สแกน QR เครื่อง' : 'Scan Machine QR'}</span>
-          </button>
+            <button
+              type="button"
+              disabled={Boolean(busyLabel)}
+              aria-pressed={isAssetSelected}
+              onClick={handleScanMachineQr}
+              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 py-2 text-supporting font-semibold transition-colors duration-150 disabled:opacity-60 ${
+                isAssetSelected
+                  ? 'border-2 border-primary bg-ice text-primary-strong'
+                  : 'border-border bg-paper text-foreground hover:bg-muted'
+              }`}
+            >
+              <QrCode className="size-5" strokeWidth={2} aria-hidden />
+              <span>
+                {isAssetSelected ? t.maid.rescanMachineQr : t.maid.scanMachineQr}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setMode('general');
-              setSelectedAsset(null);
-            }}
-            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 text-supporting font-semibold transition-colors duration-150 ${
-              mode === 'general'
-                ? 'border-2 border-primary bg-ice text-primary-strong'
-                : 'border-border bg-paper text-foreground hover:bg-muted'
-            }`}
-          >
-            <Store className="size-5" strokeWidth={2} aria-hidden />
-            <span>{t.maid.generalShopIssue}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              disabled={Boolean(busyLabel)}
+              aria-pressed={mode === 'general'}
+              onClick={() => {
+                setMode('general');
+                setSelectedAsset(null);
+              }}
+              className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-md border px-3 py-2 text-supporting font-semibold transition-colors duration-150 disabled:opacity-60 ${
+                mode === 'general'
+                  ? 'border-2 border-primary bg-ice text-primary-strong'
+                  : 'border-border bg-paper text-foreground hover:bg-muted'
+              }`}
+            >
+              <Store className="size-5" strokeWidth={2} aria-hidden />
+              <span>{t.maid.generalShopIssue}</span>
+            </button>
+          </div>
 
-        {mode === 'asset' && selectedAsset && (
-          <Alert tone="info" title={`${selectedAsset.code} — ${selectedAsset.name}`}>
-            {selectedAsset.branchName} • {selectedAsset.category}
-          </Alert>
-        )}
-      </Card>
+          {mode === 'asset' && !selectedAsset && (
+            <Alert tone="info">
+              {isTh
+                ? 'แตะปุ่ม "สแกน QR ประจำเครื่อง" เพื่อเลือกเครื่องที่มีปัญหา หรือเลือก "ปัญหาทั่วไปหน้าร้าน"'
+                : 'Tap "Scan Machine QR" to select a specific machine, or choose "General Shop Issue".'}
+            </Alert>
+          )}
+
+          {mode === 'asset' && selectedAsset && (
+            <Alert tone="info" title={`${selectedAsset.code} — ${selectedAsset.name}`}>
+              {selectedAsset.branchName} • {translatedCategory}
+            </Alert>
+          )}
+        </Card>
+      </div>
 
       {/* Tap 2: Symptom & Severity */}
       <Card className="space-y-4">
         <div>
-          <p className="text-supporting font-semibold text-foreground">{t.maid.step2Details}</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <p id="symptom-presets-label" className="text-supporting font-semibold text-foreground">
+            {t.maid.step2Details}
+          </p>
+          <div
+            role="group"
+            aria-labelledby="symptom-presets-label"
+            className="mt-2.5 flex flex-wrap gap-2"
+          >
             {symptomPresets.map((preset) => (
               <button
                 key={preset}
                 type="button"
+                aria-pressed={title === preset}
                 onClick={() => setTitle(preset)}
-                className={`min-h-[44px] rounded-full border px-3.5 text-supporting font-semibold transition-colors duration-150 ${
+                className={`min-h-[44px] rounded-full border px-3.5 py-1.5 text-supporting font-semibold transition-colors duration-150 ${
                   title === preset
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-paper text-foreground hover:bg-muted'
@@ -324,27 +489,39 @@ export function ReportIssueClient({
             {isTh ? 'หัวข้อปัญหา *' : 'Issue Title *'}
           </label>
           <Input
+            ref={titleInputRef}
             id="issue-title"
             type="text"
+            required
+            aria-required="true"
+            aria-invalid={Boolean(error && !title.trim())}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={isTh ? 'เช่น เครื่องซัก W-01 เหรียญติด' : 'e.g. Washer W-01 coin jam'}
           />
         </div>
 
-        <div>
-          <span className="mb-1.5 block text-supporting font-semibold text-foreground">
+        <div className="space-y-2">
+          <span
+            id="severity-label"
+            className="block text-supporting font-semibold text-foreground"
+          >
             {isTh ? 'ระดับความเร่งด่วน' : 'Severity'}
           </span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div
+            role="group"
+            aria-labelledby="severity-label"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
             {severityOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={severity === opt.value}
                 onClick={() => setSeverity(opt.value)}
-                className={`min-h-[44px] rounded-md border text-supporting font-semibold transition-colors duration-150 ${
+                className={`min-h-[44px] rounded-md border px-2 py-2 text-supporting font-semibold transition-colors duration-150 ${
                   severity === opt.value
-                    ? 'border-2 border-primary bg-ice text-primary-strong'
+                    ? SEVERITY_ACTIVE_CLASSES[opt.value]
                     : 'border-border bg-paper text-foreground hover:bg-muted'
                 }`}
               >
@@ -352,6 +529,14 @@ export function ReportIssueClient({
               </button>
             ))}
           </div>
+
+          {(severity === 'high' || severity === 'critical') && mode === 'asset' && (
+            <Alert tone="warning">
+              {isTh
+                ? 'ระดับ "สูง" หรือ "เร่งด่วนมาก" สำหรับเครื่องจักรจะเปลี่ยนสถานะเครื่องเป็น "กำลังซ่อม" (Maintenance) โดยอัตโนมัติ'
+                : 'High or Critical severity on a machine will automatically mark the machine status as "Maintenance".'}
+            </Alert>
+          )}
         </div>
 
         <div>
@@ -373,37 +558,70 @@ export function ReportIssueClient({
 
       {/* Tap 3: Photo & Submit */}
       <Card className="space-y-3">
-        <p className="text-supporting font-semibold text-foreground">{t.maid.step3Photo}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-supporting font-semibold text-foreground">{t.maid.step3Photo}</p>
+          <span className="text-caption font-semibold text-muted-foreground tabular-nums">
+            {photos.length}/{MAX_TICKET_PHOTOS}
+          </span>
+        </div>
         <Button
           variant="outline"
           size="lg"
-          disabled={Boolean(busyLabel)}
+          disabled={Boolean(busyLabel) || photos.length >= MAX_TICKET_PHOTOS}
           onClick={handleSnapPhoto}
           className="w-full"
         >
           <Camera className="size-5" strokeWidth={2} aria-hidden />
-          {photoKeys.length > 0
+          {photos.length >= MAX_TICKET_PHOTOS
             ? isTh
-              ? `ถ่ายรูปเพิ่ม (แนบแล้ว ${photoKeys.length} รูป)`
-              : `Snap Another Photo (${photoKeys.length} attached)`
-            : isTh
-              ? 'ถ่ายรูปจุดที่เสีย'
-              : 'Snap Photo of Issue'}
+              ? `แนบรูปครบสูงสุดแล้ว (${photos.length}/${MAX_TICKET_PHOTOS})`
+              : `Maximum photos attached (${photos.length}/${MAX_TICKET_PHOTOS})`
+            : photos.length > 0
+              ? isTh
+                ? `ถ่ายรูปเพิ่ม (${photos.length}/${MAX_TICKET_PHOTOS})`
+                : `Snap Another Photo (${photos.length}/${MAX_TICKET_PHOTOS})`
+              : isTh
+                ? 'ถ่ายรูปจุดที่เสีย'
+                : 'Snap Photo of Issue'}
         </Button>
 
-        {photoPreviews.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            {photoPreviews.map((src, i) => (
-              <img
-                key={src}
-                src={src}
-                alt={`Issue photo ${i + 1}`}
-                className="h-24 w-full rounded-md border border-border object-cover"
-              />
+        {photos.length > 0 && (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {photos.map((photo, i) => (
+              <div
+                key={photo.key}
+                className="overflow-hidden rounded-md border border-border bg-muted"
+              >
+                <div className="relative">
+                  <img
+                    src={photo.previewUrl}
+                    alt={isTh ? `รูปจุดที่เสีย ${i + 1}` : `Issue photo ${i + 1}`}
+                    className="h-28 w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    disabled={Boolean(busyLabel)}
+                    onClick={() => handleRemovePhoto(i)}
+                    aria-label={isTh ? `ลบรูปที่ ${i + 1}` : `Remove photo ${i + 1}`}
+                    className="absolute top-1 right-1 inline-flex size-11 items-center justify-center rounded-md bg-destructive/90 text-destructive-foreground shadow-sm transition-colors hover:bg-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                  >
+                    <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+                  </button>
+                </div>
+                <div className="border-t border-border bg-paper px-2 py-1 text-caption text-muted-foreground tabular-nums">
+                  {formatFileSizeKb(photo.sizeBytes)} / 200 KB
+                </div>
+              </div>
             ))}
           </div>
         )}
       </Card>
+
+      {error && (
+        <div ref={errorRef}>
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
 
       <Button
         size="lg"

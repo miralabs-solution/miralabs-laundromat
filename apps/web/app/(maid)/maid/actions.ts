@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { isAppError } from '@laundro/kernel';
+import type { AssetQrLookupResult, TicketSeverity } from '@laundro/mod-asset';
 import type { SupplyLevel } from '@laundro/mod-ops';
 import { container } from '@/lib/container';
+import { sanitizeMaidNextPath } from '@/lib/maid-redirect';
 import {
   clearSessionCookie,
   requireTenantContextOrThrow,
@@ -53,6 +55,7 @@ export async function loginMaidByPinAction(
 ): Promise<MaidActionState> {
   const phone = String(formData.get('phone') ?? '').trim();
   const pin = String(formData.get('pin') ?? '').trim();
+  const next = sanitizeMaidNextPath(String(formData.get('next') ?? ''));
 
   const result = await container.org.authenticateMaidByPin({ phone, pin });
   if (result.isErr()) {
@@ -60,7 +63,29 @@ export async function loginMaidByPinAction(
   }
 
   await setMaidSessionCookie(result.value.context, result.value.displayName);
-  redirect('/maid');
+  redirect(next);
+}
+
+export async function lookupBranchByQrAction(qrToken: string): Promise<{
+  branch?: {
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+    checkinRadiusMeters: number;
+  };
+  error?: string;
+}> {
+  try {
+    const ctx = await requireTenantContextOrThrow();
+    const result = await container.ops.resolveBranchByCheckinToken(ctx, qrToken);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    return { branch: result.value };
+  } catch (error) {
+    return { error: formatError(error, 'Unable to look up branch QR code.') };
+  }
 }
 
 export async function maidSignOutAction(): Promise<void> {
@@ -107,8 +132,6 @@ export async function quickCheckOutAction(input: {
     return { error: formatError(error, 'Failed to check out.') };
   }
 }
-
-import type { AssetQrLookupResult, TicketSeverity } from '@laundro/mod-asset';
 
 export async function submitShiftReportAction(input: {
   attendanceLogId: string;

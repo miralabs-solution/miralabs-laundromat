@@ -32,8 +32,8 @@ export function LineBrowserBanner() {
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          aria-label="Dismiss browser notice"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-warning hover:bg-warning/10"
+          aria-label={t.maid.dismissBanner}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-warning hover:bg-warning/10"
         >
           <X className="size-4" strokeWidth={2} aria-hidden />
         </button>

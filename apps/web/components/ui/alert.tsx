@@ -32,7 +32,7 @@ export function Alert({
 
   return (
     <div
-      role={tone === 'error' ? 'alert' : undefined}
+      role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
         'flex items-start gap-2.5 rounded-md px-3.5 py-3 text-supporting',
         ALERT_STYLES[tone],

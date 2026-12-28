@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { container } from '@/lib/container';
+import { buildCheckInRequiredRedirectUrl } from '@/lib/maid-redirect';
 import { requireMaidSessionOrRedirect } from '@/lib/session';
 import { ReportIssueClient } from './report-client';
 
@@ -8,14 +9,18 @@ export default async function MaidReportPage({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { tenant } = await requireMaidSessionOrRedirect();
+  const { token } = await searchParams;
+  const currentPath = token
+    ? `/maid/report?token=${encodeURIComponent(token)}`
+    : '/maid/report';
+
+  const { tenant } = await requireMaidSessionOrRedirect(currentPath);
   const shiftResult = await container.ops.getActiveShift(tenant);
 
   if (shiftResult.isErr() || !shiftResult.value) {
-    redirect('/maid');
+    redirect(buildCheckInRequiredRedirectUrl(currentPath));
   }
 
-  const { token } = await searchParams;
   const initialAssetResult = token
     ? await container.asset.resolveAssetByQrToken(tenant, token)
     : null;

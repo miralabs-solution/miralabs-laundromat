@@ -2,7 +2,6 @@
 
 import {
   Building2,
-  // CalendarClock,
   CalendarOff,
   Camera,
   CheckCircle2,
@@ -16,18 +15,14 @@ import {
   MapPin,
   MoreVertical,
   QrCode,
-  RefreshCw,
-  // Sparkles,
-  Trash2,
   User,
   Wallet,
   Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { isAppError } from '@laundro/kernel';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,8 +55,15 @@ import {
 import { createWebDeviceAdapter } from '@/lib/device-web';
 import { formatTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
+import { localizeMaidError } from '@/lib/maid-errors';
+import { uploadMaidPhoto } from '@/lib/maid-upload';
 import { getShiftStatusMeta } from '@/lib/status';
-import { checkInAction, quickCheckOutAction } from './actions';
+import {
+  checkInAction,
+  lookupBranchByQrAction,
+  quickCheckOutAction,
+} from './actions';
+import { PhotoPreviewCard } from './_components/photo-preview-card';
 
 export interface ActiveShiftView {
   attendanceLogId: string;
@@ -136,36 +138,25 @@ function formatWorkedDuration(
   return { human, hoursDecimal };
 }
 
-async function uploadCompressedBlob(
-  blob: Blob,
-  branchId: string,
-): Promise<string> {
-  const form = new FormData();
-  form.append('file', blob, 'photo.webp');
-  form.append('branchId', branchId);
-
-  const res = await fetch('/api/maid/upload', {
-    method: 'POST',
-    body: form,
-  });
-  const data = (await res.json()) as { fileKey?: string; error?: string };
-  if (!res.ok || !data.fileKey) {
-    throw new Error(data.error ?? 'Photo upload failed.');
-  }
-  return data.fileKey;
-}
-
 export function MaidHomeClient({
   displayName,
   defaultBranchId,
   branches,
   initialQrToken,
+  initialQrBranchId,
+  initialQrError,
+  notice,
+  postCheckInNext,
   activeShift,
 }: {
   displayName?: string;
   defaultBranchId?: string;
   branches: MaidBranchOption[];
   initialQrToken?: string;
+  initialQrBranchId?: string;
+  initialQrError?: string;
+  notice?: 'checkin_required';
+  postCheckInNext?: string;
   activeShift: ActiveShiftView | null;
 }) {
   const router = useRouter();
@@ -174,19 +165,28 @@ export function MaidHomeClient({
   const device = useMemo(() => createWebDeviceAdapter(), []);
 
   const initialBranchId = useMemo(() => {
+    if (
+      initialQrBranchId &&
+      branches.some((b) => b.id === initialQrBranchId)
+    ) {
+      return initialQrBranchId;
+    }
     if (defaultBranchId && branches.some((b) => b.id === defaultBranchId)) {
       return defaultBranchId;
     }
     return branches[0]?.id ?? '';
-  }, [branches, defaultBranchId]);
+  }, [branches, defaultBranchId, initialQrBranchId]);
 
   const [checkInOpen, setCheckInOpen] = useState(
-    Boolean(initialQrToken) && !activeShift,
+    (Boolean(initialQrToken) || Boolean(initialQrError)) && !activeShift,
   );
   const [checkOutOpen, setCheckOutOpen] = useState(false);
+  const [checkOutOpenedAtMs, setCheckOutOpenedAtMs] = useState<number>(0);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
+  const [resolvedQrBranch, setResolvedQrBranch] =
+    useState<MaidBranchOption | null>(null);
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
   const [coords, setCoords] = useState<{
     lat: number;
@@ -198,7 +198,25 @@ export function MaidHomeClient({
   const [photoSizeBytes, setPhotoSizeBytes] = useState<number | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
   const [busyStep, setBusyStep] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(() =>
+    initialQrError ? localizeMaidError(initialQrError, locale) : null,
+  );
+  const [checkOutError, setCheckOutError] = useState<string | null>(null);
+
+  const formErrorRef = useRef<HTMLDivElement | null>(null);
+  const checkOutErrorRef = useRef<HTMLDivElement | null>(null);
+  const noticeShownRef = useRef(false);
+
+  useEffect(() => {
+    if (notice === 'checkin_required' && !activeShift && !noticeShownRef.current) {
+      noticeShownRef.current = true;
+      toast.info(
+        isTh
+          ? 'กรุณาเช็กอินเข้างานก่อนใช้งานเมนูนี้'
+          : 'Please check in first before accessing this page.',
+      );
+    }
+  }, [notice, activeShift, isTh]);
 
   useEffect(() => {
     return () => {
@@ -208,10 +226,36 @@ export function MaidHomeClient({
     };
   }, [photoPreview]);
 
-  const selectedBranch = useMemo(
-    () => branches.find((b) => b.id === selectedBranchId) ?? null,
-    [branches, selectedBranchId],
-  );
+  const showFormError = (message: string) => {
+    setFormError(message);
+    toast.error(message);
+    requestAnimationFrame(() => {
+      formErrorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
+  const showCheckOutError = (message: string) => {
+    setCheckOutError(message);
+    toast.error(message);
+    requestAnimationFrame(() => {
+      checkOutErrorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
+  const selectedBranch = useMemo(() => {
+    const matched = branches.find((b) => b.id === selectedBranchId);
+    if (matched) return matched;
+    if (resolvedQrBranch && resolvedQrBranch.id === selectedBranchId) {
+      return resolvedQrBranch;
+    }
+    return null;
+  }, [branches, selectedBranchId, resolvedQrBranch]);
 
   const distanceToBranch = useMemo(() => {
     if (!coords || !selectedBranch) return null;
@@ -232,17 +276,52 @@ export function MaidHomeClient({
     setFormError(null);
     setBusyStep(isTh ? 'กำลังเปิดกล้องสแกน QR…' : 'Scanning QR…');
     try {
-      const scanned = await device.scanQrCode();
-      setQrToken(extractToken(scanned));
-      toast.success(isTh ? 'สแกน QR สาขาเรียบร้อยแล้ว' : 'Branch QR scanned.');
+      const scanned = await device.scanQrCode({
+        title: t.maid.scanBranchQr,
+        cancelLabel: t.common.cancel,
+        locale,
+      });
+      if (!scanned) {
+        return;
+      }
+
+      const token = extractToken(scanned);
+      setBusyStep(isTh ? 'กำลังตรวจสอบ QR สาขา…' : 'Verifying branch QR…');
+      const lookup = await lookupBranchByQrAction(token);
+      if (lookup.error || !lookup.branch) {
+        showFormError(
+          localizeMaidError(
+            lookup.error,
+            locale,
+            isTh ? 'ไม่พบสาขาจาก QR Code นี้' : 'Branch QR code not recognized.',
+          ),
+        );
+        return;
+      }
+
+      setQrToken(token);
+      setSelectedBranchId(lookup.branch.id);
+      setResolvedQrBranch({
+        id: lookup.branch.id,
+        name: lookup.branch.name,
+        address: null,
+        lat: lookup.branch.lat,
+        lng: lookup.branch.lng,
+        checkinRadiusMeters: lookup.branch.checkinRadiusMeters,
+      });
+      toast.success(
+        isTh
+          ? `สแกน QR สาขา "${lookup.branch.name}" เรียบร้อยแล้ว`
+          : `Branch QR scanned: ${lookup.branch.name}`,
+      );
     } catch (err) {
-      const msg = isAppError(err)
-        ? err.message
-        : isTh
-          ? 'ไม่สามารถสแกน QR Code ได้'
-          : 'Unable to scan QR code.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ไม่สามารถสแกน QR Code ได้' : 'Unable to scan QR code.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -252,7 +331,7 @@ export function MaidHomeClient({
     setFormError(null);
     setBusyStep(isTh ? 'กำลังอ่านพิกัด GPS…' : 'Reading GPS…');
     try {
-      const loc = await device.getCurrentLocation();
+      const loc = await device.getCurrentLocation({ locale });
       setCoords({
         lat: loc.latitude,
         lng: loc.longitude,
@@ -262,13 +341,13 @@ export function MaidHomeClient({
         isTh ? 'อ่านพิกัด GPS เรียบร้อยแล้ว' : 'GPS location captured.',
       );
     } catch (err) {
-      const msg = isAppError(err)
-        ? err.message
-        : isTh
-          ? 'ไม่สามารถอ่านพิกัด GPS ได้'
-          : 'Unable to read GPS location.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ไม่สามารถอ่านพิกัด GPS ได้' : 'Unable to read GPS location.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -279,16 +358,24 @@ export function MaidHomeClient({
     setBusyStep(
       isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…',
     );
+    let capturedPreviewUrl: string | null = null;
     try {
       const captured = await device.captureCompressedPhoto({
         maxWidth: 1280,
         quality: 0.75,
+        locale,
       });
+      if (!captured) {
+        return;
+      }
+      capturedPreviewUrl = captured.previewUrl;
+
       const targetBranchId = selectedBranchId || defaultBranchId || 'general';
-      const uploadedKey = await uploadCompressedBlob(
-        captured.blob,
-        targetBranchId,
-      );
+      const uploadedKey = await uploadMaidPhoto({
+        blob: captured.blob,
+        branchId: targetBranchId,
+        locale,
+      });
 
       if (photoPreview) {
         URL.revokeObjectURL(photoPreview);
@@ -296,20 +383,23 @@ export function MaidHomeClient({
       setPhotoPreview(captured.previewUrl);
       setPhotoKey(uploadedKey);
       setPhotoSizeBytes(captured.blob.size);
+      capturedPreviewUrl = null;
       toast.success(
         isTh
           ? `อัปโหลดรูปแล้ว (${formatFileSizeKb(captured.blob.size)})`
           : `Photo uploaded (${formatFileSizeKb(captured.blob.size)}).`,
       );
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : isTh
-            ? 'ถ่ายรูปไม่สำเร็จ'
-            : 'Photo capture failed.';
-      setFormError(msg);
-      toast.error(msg);
+      if (capturedPreviewUrl) {
+        URL.revokeObjectURL(capturedPreviewUrl);
+      }
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ถ่ายรูปหรืออัปโหลดไม่สำเร็จ' : 'Photo capture failed.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -329,19 +419,19 @@ export function MaidHomeClient({
   const handleCheckIn = async () => {
     setFormError(null);
     if (!selectedBranchId && !qrToken.trim()) {
-      const msg = isTh
-        ? 'กรุณาเลือกสาขาที่เข้างาน หรือสแกน QR ประจำสาขาก่อน'
-        : 'Please select your branch or scan the branch QR code first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณาเลือกสาขาที่เข้างาน หรือสแกน QR ประจำสาขาก่อน'
+          : 'Please select your branch or scan the branch QR code first.',
+      );
       return;
     }
     if (!coords) {
-      const msg = isTh
-        ? 'กรุณายืนยันพิกัด GPS ก่อน'
-        : 'Please capture your GPS location first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณายืนยันพิกัด GPS ก่อน'
+          : 'Please capture your GPS location first.',
+      );
       return;
     }
     if (
@@ -349,19 +439,19 @@ export function MaidHomeClient({
       !overrideReason.trim() &&
       selectedBranch
     ) {
-      const msg = isTh
-        ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อน`
-        : `You are ${distanceToBranch}m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters}m). Verify your branch or enter a GPS exception note.`;
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อน`
+          : `You are ${distanceToBranch} m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters} m). Verify your branch or enter a GPS exception note.`,
+      );
       return;
     }
     if (!photoKey) {
-      const msg = isTh
-        ? 'กรุณาถ่ายรูป Selfie กับหน้างานก่อนลงเวลาเข้างาน'
-        : 'Please take a check-in selfie/storefront photo first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณาถ่ายรูป Selfie กับหน้างานก่อนลงเวลาเข้างาน'
+          : 'Please take a check-in selfie/storefront photo first.',
+      );
       return;
     }
 
@@ -378,8 +468,7 @@ export function MaidHomeClient({
           : {}),
       });
       if (res.error) {
-        setFormError(res.error);
-        toast.error(res.error);
+        showFormError(localizeMaidError(res.error, locale));
       } else {
         toast.success(
           isTh
@@ -395,8 +484,23 @@ export function MaidHomeClient({
         setPhotoPreview(null);
         setPhotoKey(null);
         setPhotoSizeBytes(null);
-        router.refresh();
+        if (postCheckInNext) {
+          router.push(postCheckInNext);
+          router.refresh();
+        } else {
+          router.refresh();
+        }
       }
+    } catch (err) {
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh
+            ? 'ไม่สามารถลงเวลาเข้างานได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่'
+            : 'Unable to check in. Please check your connection and try again.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -404,13 +508,14 @@ export function MaidHomeClient({
 
   const handleQuickCheckOut = async () => {
     if (!activeShift) return;
+    setCheckOutError(null);
     setBusyStep(isTh ? 'กำลังลงเวลาออกงาน…' : 'Checking out…');
     try {
       const res = await quickCheckOutAction({
         attendanceLogId: activeShift.attendanceLogId,
       });
       if (res.error) {
-        toast.error(res.error);
+        showCheckOutError(localizeMaidError(res.error, locale));
       } else {
         toast.success(
           isTh ? 'ลงเวลาออกงานเรียบร้อยแล้ว' : 'Checked out successfully.',
@@ -418,6 +523,16 @@ export function MaidHomeClient({
         setCheckOutOpen(false);
         router.refresh();
       }
+    } catch (err) {
+      showCheckOutError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh
+            ? 'ไม่สามารถลงเวลาออกงานได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่'
+            : 'Unable to check out. Please check your connection and try again.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -431,8 +546,27 @@ export function MaidHomeClient({
     );
   };
 
+  const handleLockedCardClick = () => {
+    toast.info(t.maid.checkInRequiredToast);
+  };
+
   return (
     <div className='mx-auto max-w-lg space-y-4'>
+      {notice === 'checkin_required' && !activeShift && (
+        <Alert
+          tone='warning'
+          title={isTh ? 'กรุณาเช็กอินเข้างานก่อน' : 'Check-in required first'}
+        >
+          {postCheckInNext
+            ? isTh
+              ? 'เช็กอินเข้างานให้เรียบร้อย แล้วระบบจะพาคุณไปยังหน้าที่เปิดค้างไว้โดยอัตโนมัติ'
+              : 'Complete your shift check-in first and we will take you straight to the page you opened.'
+            : isTh
+              ? 'กรุณาเช็กอินเข้างานก่อนเริ่มส่งรายงานหรือแจ้งปัญหา'
+              : 'Please check in to your shift before submitting reports or issues.'}
+        </Alert>
+      )}
+
       {/* 1. Top Status Card + ⋮ Menu */}
       <Card>
         <div className='flex items-start justify-between gap-2'>
@@ -463,9 +597,7 @@ export function MaidHomeClient({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
-              <DropdownMenuLabel>
-                {isTh ? 'เมนูพนักงาน' : 'Staff Menu'}
-              </DropdownMenuLabel>
+              <DropdownMenuLabel>{t.maid.staffMenu}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
                 <User
@@ -473,43 +605,55 @@ export function MaidHomeClient({
                   strokeWidth={2}
                   aria-hidden
                 />
-                <span>{isTh ? 'ข้อมูลส่วนตัว' : 'Profile'}</span>
+                <span>{t.maid.profile}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'ประวัติการทำงาน' : 'Work History')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.workHistory)}
               >
-                <History
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'ประวัติการทำงาน' : 'Work History'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <History
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.workHistory}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'แจ้งลา' : 'Leave Request')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.leaveRequest)}
               >
-                <CalendarOff
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'แจ้งลา' : 'Leave Request'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <CalendarOff
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.leaveRequest}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'การเงิน' : 'Finance & Wages')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.financeWages)}
               >
-                <Wallet
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'การเงิน' : 'Finance'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <Wallet
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.financeWages}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -526,13 +670,13 @@ export function MaidHomeClient({
             <span className='text-caption text-muted-foreground tabular-nums'>
               {activeShift.branchName} • {t.maid.checkedInAt}{' '}
               {formatTime(activeShift.checkInAtIso, locale)} (
-              {activeShift.distanceMeters} ม.)
+              {activeShift.distanceMeters} {isTh ? 'ม.' : 'm'})
             </span>
           ) : (
             <span className='text-caption text-muted-foreground'>
               {branches.length > 0
                 ? isTh
-                  ? `ดูแล ${branches.length} สาขา • แตะปุ่มด้านล่างเพื่อเช็คอิน`
+                  ? `ดูแล ${branches.length} สาขา • แตะปุ่มด้านล่างเพื่อเช็กอิน`
                   : `Assigned to ${branches.length} branch(es)`
                 : isTh
                   ? 'แตะปุ่มด้านล่างเพื่อเริ่มกะงาน'
@@ -548,11 +692,15 @@ export function MaidHomeClient({
           type='button'
           variant='secondary'
           size='lg'
-          onClick={() => setCheckOutOpen(true)}
+          onClick={() => {
+            setCheckOutError(null);
+            setCheckOutOpenedAtMs(Date.now());
+            setCheckOutOpen(true);
+          }}
           className='w-full'
         >
           <LogOut className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็คเอาท์ออกงาน' : 'Check Out'}
+          {isTh ? 'เช็กเอาต์ออกงาน' : t.maid.checkOutButton}
         </Button>
       ) : (
         <Button
@@ -566,24 +714,24 @@ export function MaidHomeClient({
           className='w-full'
         >
           <LogIn className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็คอินเข้างาน' : 'Check In'}
+          {t.maid.checkInModalTitle}
         </Button>
       )}
 
-      {/* 3. 2x2 Menu Cards Grid (Locked until checked in) */}
+      {/* 3. 2-Card Menu Grid (Locked until checked in) */}
       <div className='grid grid-cols-2 gap-3 sm:gap-4'>
         {/* Card 1: Shift Report / Checklist */}
         {activeShift ? (
           <Link
             href='/maid/checklist'
-            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+            className='group flex min-h-[148px] flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-paper px-3.5 pt-5 pb-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className='flex size-12 items-center justify-center rounded-lg bg-ice text-primary-strong'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-ice text-primary-strong'>
               <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
               <p className='text-supporting font-semibold text-foreground'>
-                {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
+                {t.maid.shiftReportCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground tabular-nums'>
                 {isTh
@@ -593,134 +741,78 @@ export function MaidHomeClient({
             </div>
           </Link>
         ) : (
-          <div
+          <button
+            type='button'
             aria-disabled='true'
-            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
+            onClick={handleLockedCardClick}
+            className='relative flex min-h-[148px] w-full cursor-not-allowed flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-muted/60 px-3.5 pt-5 pb-4 text-center opacity-75 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
             <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
               <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
               <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
               <p className='text-supporting font-semibold text-muted-foreground'>
-                {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
+                {t.maid.shiftReportCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
+                {t.maid.checkInToUnlock}
               </p>
             </div>
-          </div>
+          </button>
         )}
 
         {/* Card 2: Report Shop / Machine Issue */}
         {activeShift ? (
           <Link
             href='/maid/report'
-            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+            className='group flex min-h-[148px] flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-paper px-3.5 pt-5 pb-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className='flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning'>
               <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
               <p className='text-supporting font-semibold text-foreground'>
-                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+                {t.maid.reportIssueCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'สแกน QR / แจ้งซ่อม' : 'Scan QR / Ticket'}
+                {t.maid.reportIssueCardSubtitle}
               </p>
             </div>
           </Link>
         ) : (
-          <div
+          <button
+            type='button'
             aria-disabled='true'
-            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
+            onClick={handleLockedCardClick}
+            className='relative flex min-h-[148px] w-full cursor-not-allowed flex-col items-center justify-start gap-2.5 rounded-lg border border-border bg-muted/60 px-3.5 pt-5 pb-4 text-center opacity-75 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
             <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
               <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+            <span className='flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
               <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
               <p className='text-supporting font-semibold text-muted-foreground'>
-                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+                {t.maid.reportIssueCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
+                {t.maid.checkInToUnlock}
               </p>
             </div>
-          </div>
+          </button>
         )}
-
-        {/* Card 3: TBA Placeholder */}
-        {/* <button
-          type="button"
-          disabled={!activeShift}
-          onClick={() => handleComingSoon(isTh ? 'ตารางกะงาน' : 'Shift Schedule')}
-          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-            activeShift
-              ? 'bg-paper hover:bg-muted/60'
-              : 'cursor-not-allowed bg-muted/60 opacity-70'
-          }`}
-        >
-          {!activeShift && (
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
-            </span>
-          )}
-          <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-            <CalendarClock className="size-6" strokeWidth={2} aria-hidden />
-          </span>
-          <div>
-            <p className="text-supporting font-semibold text-muted-foreground">TBA</p>
-            <p className="mt-0.5 text-caption text-muted-foreground">
-              {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
-            </p>
-          </div>
-        </button> */}
-
-        {/* Card 4: TBA Placeholder */}
-        {/* <button
-          type="button"
-          disabled={!activeShift}
-          onClick={() => handleComingSoon(isTh ? 'ฟีเจอร์เพิ่มเติม' : 'More Features')}
-          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-            activeShift
-              ? 'bg-paper hover:bg-muted/60'
-              : 'cursor-not-allowed bg-muted/60 opacity-70'
-          }`}
-        >
-          {!activeShift && (
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
-            </span>
-          )}
-          <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-            <Sparkles className="size-6" strokeWidth={2} aria-hidden />
-          </span>
-          <div>
-            <p className="text-supporting font-semibold text-muted-foreground">TBA</p>
-            <p className="mt-0.5 text-caption text-muted-foreground">
-              {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
-            </p>
-          </div>
-        </button> */}
       </div>
 
       {/* Dialog 1: Check-In Modal */}
       <Dialog open={checkInOpen} onOpenChange={setCheckInOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh ? 'เช็คอินเข้างาน' : 'Shift Check-In'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'เลือกสาขาที่เข้างาน ยืนยันพิกัด GPS และถ่ายรูปหน้างานเพื่อเริ่มกะ'
-                : 'Select your branch, verify GPS, and take a check-in photo.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.checkInModalTitle}</DialogTitle>
+            <DialogDescription>{t.maid.checkInModalDesc}</DialogDescription>
           </DialogHeader>
 
           <DialogBody className='space-y-5'>
@@ -763,6 +855,10 @@ export function MaidHomeClient({
                   <Select
                     value={selectedBranchId}
                     onValueChange={(value) => {
+                      if (value !== selectedBranchId) {
+                        setQrToken('');
+                        setResolvedQrBranch(null);
+                      }
                       setSelectedBranchId(value);
                       setFormError(null);
                     }}
@@ -806,12 +902,10 @@ export function MaidHomeClient({
                 >
                   <QrCode className='size-4' strokeWidth={2} aria-hidden />
                   {qrToken
-                    ? isTh
-                      ? 'สแกน QR สาขาใหม่'
-                      : 'Re-scan Branch QR'
-                    : isTh
-                      ? 'หรือสแกน QR สาขา (ไม่บังคับ)'
-                      : 'Or Scan Branch QR (Optional)'}
+                    ? t.maid.rescanBranchQr
+                    : branches.length === 0
+                      ? t.maid.scanBranchQr
+                      : t.maid.scanBranchQrOptional}
                 </Button>
                 {qrToken && (
                   <Button
@@ -819,7 +913,10 @@ export function MaidHomeClient({
                     variant='outline'
                     size='sm'
                     disabled={Boolean(busyStep)}
-                    onClick={() => setQrToken('')}
+                    onClick={() => {
+                      setQrToken('');
+                      setResolvedQrBranch(null);
+                    }}
                   >
                     {isTh ? 'ล้าง QR' : 'Clear'}
                   </Button>
@@ -935,56 +1032,18 @@ export function MaidHomeClient({
                   {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Take Check-In Photo'}
                 </Button>
               ) : (
-                <div className='overflow-hidden rounded-lg border border-border bg-muted'>
-                  <div className='flex items-center justify-center bg-muted p-2'>
-                    <img
-                      src={photoPreview}
-                      alt={
-                        isTh
-                          ? 'ตัวอย่างรูปเช็กอินหน้างาน'
-                          : 'Check-in photo preview'
-                      }
-                      className='max-h-64 w-full rounded-md object-contain'
-                    />
-                  </div>
-                  <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border bg-paper px-3 py-2'>
-                    <span className='text-caption text-muted-foreground tabular-nums'>
-                      {photoSizeBytes
-                        ? `${formatFileSizeKb(photoSizeBytes)} / 200 KB`
-                        : 'WebP'}
-                    </span>
-                    <div className='flex items-center gap-2'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        disabled={Boolean(busyStep)}
-                        onClick={handleCapturePhoto}
-                      >
-                        <RefreshCw
-                          className='size-4'
-                          strokeWidth={2}
-                          aria-hidden
-                        />
-                        {isTh ? 'ถ่ายใหม่' : 'Retake'}
-                      </Button>
-                      <Button
-                        type='button'
-                        variant='destructive'
-                        size='sm'
-                        disabled={Boolean(busyStep)}
-                        onClick={handleRemovePhoto}
-                      >
-                        <Trash2
-                          className='size-4'
-                          strokeWidth={2}
-                          aria-hidden
-                        />
-                        {isTh ? 'ลบรูป' : 'Remove'}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+                <PhotoPreviewCard
+                  previewUrl={photoPreview}
+                  alt={
+                    isTh
+                      ? 'ตัวอย่างรูปเช็กอินหน้างาน'
+                      : 'Check-in photo preview'
+                  }
+                  sizeBytes={photoSizeBytes}
+                  disabled={Boolean(busyStep)}
+                  onRetake={handleCapturePhoto}
+                  onRemove={handleRemovePhoto}
+                />
               )}
             </div>
 
@@ -1005,6 +1064,12 @@ export function MaidHomeClient({
               <Input
                 id='override-reason'
                 type='text'
+                aria-required={isWithinGeofence === false ? 'true' : undefined}
+                aria-invalid={Boolean(
+                  formError &&
+                    isWithinGeofence === false &&
+                    !overrideReason.trim(),
+                )}
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
                 placeholder={
@@ -1015,14 +1080,18 @@ export function MaidHomeClient({
               />
             </div>
 
-            {formError && <Alert tone='error'>{formError}</Alert>}
+            {formError && (
+              <div ref={formErrorRef}>
+                <Alert tone='error'>{formError}</Alert>
+              </div>
+            )}
           </DialogBody>
 
           <DialogFooter>
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckInOpen(false)}
             >
@@ -1044,7 +1113,7 @@ export function MaidHomeClient({
               ) : (
                 <CheckCircle2 className='size-5' strokeWidth={2} aria-hidden />
               )}
-              {busyStep ?? (isTh ? 'ยืนยันลงเวลาเข้างาน' : 'Confirm Check-In')}
+              {busyStep ?? t.maid.confirmCheckIn}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1054,29 +1123,21 @@ export function MaidHomeClient({
       <Dialog open={checkOutOpen} onOpenChange={setCheckOutOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh
-                ? 'ยืนยันการเช็คเอาท์ใช่หรือไม่'
-                : 'Confirm Shift Check-Out?'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'กรุณาตรวจสอบรายละเอียดกะงานก่อนลงเวลาออกงาน'
-                : 'Review your shift summary before checking out.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.checkOutModalTitle}</DialogTitle>
+            <DialogDescription>{t.maid.checkOutModalDesc}</DialogDescription>
           </DialogHeader>
 
           {activeShift &&
             (() => {
               const duration = formatWorkedDuration(
                 activeShift.checkInAtIso,
-                Date.now(),
+                checkOutOpenedAtMs || new Date(activeShift.checkInAtIso).getTime(),
                 isTh,
               );
               return (
                 <DialogBody className='space-y-3'>
                   <div className='rounded-md border border-border bg-background p-4 space-y-2'>
-                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 text-supporting'>
                       <span className='text-muted-foreground'>
                         {t.common.branch}
                       </span>
@@ -1084,7 +1145,7 @@ export function MaidHomeClient({
                         {activeShift.branchName}
                       </span>
                     </div>
-                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 text-supporting'>
                       <span className='text-muted-foreground'>
                         {t.maid.checkedInAt}
                       </span>
@@ -1092,14 +1153,14 @@ export function MaidHomeClient({
                         {formatTime(activeShift.checkInAtIso, locale)}
                       </span>
                     </div>
-                    <div className='flex items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting'>
+                    <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting'>
                       <span className='inline-flex items-center gap-1.5 text-muted-foreground'>
                         <Clock
                           className='size-4 text-primary-strong'
                           strokeWidth={2}
                           aria-hidden
                         />
-                        {isTh ? 'เวลาทำงานทั้งหมด' : 'Total Worked Time'}
+                        {t.maid.totalWorkedTime}
                       </span>
                       <span className='font-semibold text-primary-strong tabular-nums'>
                         {duration.human} ({duration.hoursDecimal}{' '}
@@ -1107,6 +1168,11 @@ export function MaidHomeClient({
                       </span>
                     </div>
                   </div>
+                  {checkOutError && (
+                    <div ref={checkOutErrorRef}>
+                      <Alert tone='error'>{checkOutError}</Alert>
+                    </div>
+                  )}
                 </DialogBody>
               );
             })()}
@@ -1115,7 +1181,7 @@ export function MaidHomeClient({
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckOutOpen(false)}
             >
@@ -1138,7 +1204,7 @@ export function MaidHomeClient({
               ) : (
                 <LogOut className='size-5' strokeWidth={2} aria-hidden />
               )}
-              {busyStep ?? (isTh ? 'ยืนยันเช็คเอาท์' : 'Confirm Check-Out')}
+              {busyStep ?? t.maid.confirmCheckOut}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1146,16 +1212,10 @@ export function MaidHomeClient({
 
       {/* Dialog 3: Staff Profile Modal (from ⋮ menu) */}
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
-        <DialogContent closeLabel={t.common.cancel}>
+        <DialogContent closeLabel={t.common.close}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh ? 'ข้อมูลส่วนตัว' : 'Staff Profile'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'รายละเอียดบัญชีและสาขาที่คุณดูแล'
-                : 'Your account and assigned branches.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.profileTitle}</DialogTitle>
+            <DialogDescription>{t.maid.profileDesc}</DialogDescription>
           </DialogHeader>
 
           <DialogBody className='space-y-4'>
@@ -1207,10 +1267,10 @@ export function MaidHomeClient({
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               onClick={() => setProfileOpen(false)}
             >
-              {isTh ? 'ปิด' : 'Close'}
+              {t.common.close}
             </Button>
           </DialogFooter>
         </DialogContent>

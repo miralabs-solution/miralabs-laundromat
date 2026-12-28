@@ -25,10 +25,20 @@ export function DialogOverlay({
   );
 }
 
+function isQrScannerOverlayActive(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(document.querySelector('[data-qr-scanner-overlay="true"]'))
+  );
+}
+
 export function DialogContent({
   className,
   children,
   closeLabel = 'Close',
+  onInteractOutside,
+  onPointerDownOutside,
+  onEscapeKeyDown,
   ...props
 }: ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
   closeLabel?: string;
@@ -41,6 +51,27 @@ export function DialogContent({
           'fixed top-1/2 left-1/2 z-40 flex max-h-[90dvh] w-[calc(100%-24px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-paper shadow-(--shadow-floating) focus:outline-none',
           className
         )}
+        onPointerDownOutside={(event) => {
+          if (isQrScannerOverlayActive()) {
+            event.preventDefault();
+            return;
+          }
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          if (isQrScannerOverlayActive()) {
+            event.preventDefault();
+            return;
+          }
+          onInteractOutside?.(event);
+        }}
+        onEscapeKeyDown={(event) => {
+          if (isQrScannerOverlayActive()) {
+            event.preventDefault();
+            return;
+          }
+          onEscapeKeyDown?.(event);
+        }}
         {...props}
       >
         {children}
@@ -77,7 +108,7 @@ export function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElem
   return (
     <div
       className={cn(
-        'shrink-0 flex flex-col-reverse gap-2 border-t border-border bg-paper px-5 py-3.5 sm:flex-row sm:justify-end',
+        'shrink-0 flex flex-col gap-2 border-t border-border bg-paper px-5 py-3.5 sm:flex-row sm:justify-end',
         className
       )}
       {...props}

@@ -8,6 +8,7 @@ import {
   type TenantContext,
 } from '@laundro/kernel';
 import { container } from './container';
+import { buildMaidLoginRedirectUrl } from './maid-redirect';
 
 export const SESSION_COOKIE_NAME = 'laundro_session';
 const MAID_TOKEN_PREFIX = 'maid_v1.';
@@ -163,13 +164,13 @@ export async function requireTenantContextOrRedirect(): Promise<TenantContext> {
   return authUser.tenant;
 }
 
-export async function requireMaidSessionOrRedirect(): Promise<{
+export async function requireMaidSessionOrRedirect(nextPath?: string): Promise<{
   tenant: TenantContext;
   displayName?: string;
 }> {
   const authUser = await resolveAuthenticatedUser();
   if (!authUser || !authUser.tenant) {
-    redirect('/maid/login');
+    redirect(buildMaidLoginRedirectUrl(nextPath));
   }
   return {
     tenant: authUser.tenant,

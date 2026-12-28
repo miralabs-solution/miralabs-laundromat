@@ -33,9 +33,9 @@ export function ConfirmDialog({
           <AlertDialogPrimitive.Description className="mt-2 text-supporting text-muted-foreground">
             {description}
           </AlertDialogPrimitive.Description>
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
             <AlertDialogPrimitive.Cancel
-              className={buttonClasses({ variant: 'outline', size: 'sm' })}
+              className={buttonClasses({ variant: 'outline', size: 'default' })}
             >
               {cancelLabel}
             </AlertDialogPrimitive.Cancel>
@@ -43,7 +43,7 @@ export function ConfirmDialog({
               onClick={onConfirm}
               className={buttonClasses({
                 variant: destructive ? 'destructive' : 'default',
-                size: 'sm',
+                size: 'default',
               })}
             >
               {confirmLabel}
