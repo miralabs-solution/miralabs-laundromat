@@ -8,6 +8,13 @@
       "when": 1798106062888,
       "tag": "0000_eminent_iron_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798455202906,
+      "tag": "0001_huge_moira_mactaggert",
+      "breakpoints": true
     }
   ]
 }

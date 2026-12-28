@@ -1,32 +1,67 @@
 import { Printer } from 'lucide-react';
 import Link from 'next/link';
+import type { AssetCategory, AssetStatus } from '@laundro/mod-asset';
 import { Alert } from '@/components/ui/alert';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { AssetCard, CreateAssetForm } from './asset-forms';
+import { AssetFilters } from './asset-filters';
+import { AddAssetButton, AddFirstAssetButton, AssetCard } from './asset-forms';
+
+const ASSET_CATEGORIES: AssetCategory[] = [
+  'washer',
+  'dryer',
+  'coin_changer',
+  'vending',
+  'cctv',
+  'other',
+];
+const ASSET_STATUSES: AssetStatus[] = ['active', 'maintenance', 'retired'];
 
 export default async function AssetsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ branchId?: string }>;
+  searchParams: Promise<{ branchId?: string; category?: string; status?: string }>;
 }) {
-  const [{ branchId }, { locale, t }] = await Promise.all([
-    searchParams,
-    getServerI18n(),
-  ]);
-  const nextPath = branchId
-    ? `/admin/assets?branchId=${encodeURIComponent(branchId)}`
+  const [{ branchId, category: rawCategory, status: rawStatus }, { locale, t }] =
+    await Promise.all([searchParams, getServerI18n()]);
+
+  const category = ASSET_CATEGORIES.includes(rawCategory as AssetCategory)
+    ? (rawCategory as AssetCategory)
+    : undefined;
+  const status = ASSET_STATUSES.includes(rawStatus as AssetStatus)
+    ? (rawStatus as AssetStatus)
+    : undefined;
+
+  const currentQuery = new URLSearchParams();
+  if (branchId) currentQuery.set('branchId', branchId);
+  if (category) currentQuery.set('category', category);
+  if (status) currentQuery.set('status', status);
+  const nextPath = currentQuery.toString()
+    ? `/admin/assets?${currentQuery.toString()}`
     : '/admin/assets';
+
+  const branchHref = (nextBranchId?: string) => {
+    const params = new URLSearchParams();
+    if (nextBranchId) params.set('branchId', nextBranchId);
+    if (category) params.set('category', category);
+    if (status) params.set('status', status);
+    const query = params.toString();
+    return query ? `/admin/assets?${query}` : '/admin/assets';
+  };
   const ctx = await requireTenantContextOrRedirect(nextPath);
   const canManageAssets = ctx.role === 'owner' || ctx.role === 'manager';
   const isTh = locale === 'th';
 
   const [branchesResult, assetsResult] = await Promise.all([
     container.org.listBranches(ctx),
-    container.asset.listAssets(ctx, branchId ? { branchId } : undefined),
+    container.asset.listAssets(ctx, {
+      ...(branchId ? { branchId } : {}),
+      ...(category ? { category } : {}),
+      ...(status ? { status } : {}),
+    }),
   ]);
 
   const branches = branchesResult.isOk() ? branchesResult.value : [];
@@ -43,15 +78,25 @@ export default async function AssetsPage({
           <p className="mt-1 text-supporting text-muted-foreground">{t.assets.subtitle}</p>
         </div>
 
-        {selectedBranch && (
-          <Link
-            href={`/admin/branches/${selectedBranch.id}/qr-print`}
-            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
-          >
-            <Printer className="size-4" strokeWidth={2} aria-hidden />
-            {t.assets.printBranchQr} ({selectedBranch.name})
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {assetsResult.isOk() && assets.length > 0 && (
+            <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+              {assets.length} {t.assets.assetCount}
+            </span>
+          )}
+          {selectedBranch && (
+            <Link
+              href={`/admin/branches/${selectedBranch.id}/qr-print`}
+              className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+            >
+              <Printer className="size-4" strokeWidth={2} aria-hidden />
+              {t.assets.printBranchQr} ({selectedBranch.name})
+            </Link>
+          )}
+          {canManageAssets && branches.length > 0 && (
+            <AddAssetButton branches={branches} defaultBranchId={branchId} />
+          )}
+        </div>
       </div>
 
       {branchesResult.isErr() ? (
@@ -81,7 +126,7 @@ export default async function AssetsPage({
             className="flex flex-wrap items-center gap-2"
           >
             <Link
-              href="/admin/assets"
+              href={branchHref()}
               aria-current={!branchId ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 !branchId
@@ -94,7 +139,7 @@ export default async function AssetsPage({
             {branches.map((b) => (
               <Link
                 key={b.id}
-                href={`/admin/assets?branchId=${b.id}`}
+                href={branchHref(b.id)}
                 aria-current={branchId === b.id ? 'page' : undefined}
                 className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                   branchId === b.id
@@ -107,9 +152,9 @@ export default async function AssetsPage({
             ))}
           </nav>
 
-          {canManageAssets ? (
-            <CreateAssetForm branches={branches} defaultBranchId={branchId} />
-          ) : (
+          <AssetFilters branchId={branchId} category={category} status={status} />
+
+          {!canManageAssets && (
             <Alert
               tone="info"
               title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
@@ -127,20 +172,28 @@ export default async function AssetsPage({
                 : assetsResult.error.message}
             </Alert>
           ) : (
-            <section className="space-y-4">
+            <section>
               {assets.length === 0 ? (
                 <Card className="border-dashed text-center">
-                  <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
+                  <p className="text-body font-semibold text-foreground">
+                    {category || status ? t.assets.noAssetsMatchFilter : t.assets.noAssets}
+                  </p>
+                  {canManageAssets && !category && !status && (
+                    <AddFirstAssetButton branches={branches} defaultBranchId={branchId} />
+                  )}
                 </Card>
               ) : (
-                assets.map((asset) => (
-                  <AssetCard
-                    key={asset.id}
-                    asset={asset}
-                    branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
-                    canEdit={canManageAssets}
-                  />
-                ))
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {assets.map((asset) => (
+                    <AssetCard
+                      key={asset.id}
+                      asset={asset}
+                      branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
+                      branches={branches}
+                      canEdit={canManageAssets}
+                    />
+                  ))}
+                </div>
               )}
             </section>
           )}

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { ForbiddenError, type OrgRole, type TenantContext } from '@laundro/kernel';
+import {
+  ForbiddenError,
+  ValidationError,
+  type OrgRole,
+  type TenantContext,
+} from '@laundro/kernel';
 
 export const orgRoleSchema = z.enum(['owner', 'manager', 'maid', 'technician']);
 
@@ -22,6 +27,8 @@ export const createOrganizationSchema = z.object({
 
 export const createBranchSchema = z.object({
   name: z.string().trim().min(2, 'Branch name must be at least 2 characters').max(255),
+  description: z.string().trim().max(2000).optional().nullable(),
+  photoKey: z.string().trim().max(500).optional().nullable(),
   address: z.string().trim().max(1000).optional().nullable(),
   lat: coordinateString(-90, 90, 'Latitude'),
   lng: coordinateString(-180, 180, 'Longitude'),
@@ -36,6 +43,8 @@ export const createBranchSchema = z.object({
 
 export const updateBranchSchema = z.object({
   name: z.string().trim().min(2).max(255).optional(),
+  description: z.string().trim().max(2000).optional().nullable(),
+  photoKey: z.string().trim().max(500).optional().nullable(),
   address: z.string().trim().max(1000).optional().nullable(),
   lat: coordinateString(-90, 90, 'Latitude').optional(),
   lng: coordinateString(-180, 180, 'Longitude').optional(),
@@ -77,6 +86,8 @@ export interface Branch {
   id: string;
   orgId: string;
   name: string;
+  description: string | null;
+  photoKey: string | null;
   address: string | null;
   lat: string;
   lng: string;
@@ -110,6 +121,28 @@ export function assertCanManageOrg(ctx: TenantContext): void {
   if (ctx.role !== 'owner') {
     throw new ForbiddenError('Only organization owners can perform this action.');
   }
+}
+
+/**
+ * Branch storefront photos follow the shared media key template:
+ * `{orgId}/{branchId}/branch/{yyyy-mm}/{uuid}.webp`
+ */
+export function buildBranchPhotoStorageKey(params: {
+  orgId: string;
+  branchId: string;
+  date?: Date;
+  uuid?: string;
+}): string {
+  const orgId = params.orgId.trim();
+  const branchId = params.branchId.trim();
+  if (!orgId || !branchId) {
+    throw new ValidationError('orgId and branchId are required for branch photo keys.');
+  }
+  const now = params.date ?? new Date();
+  const year = now.getUTCFullYear();
+  const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const id = params.uuid ?? globalThis.crypto.randomUUID();
+  return `${orgId}/${branchId}/branch/${year}-${month}/${id}.webp`;
 }
 
 export function assertCanManageBranch(ctx: TenantContext): void {
@@ -195,6 +228,8 @@ export interface OrgRepositoryPort {
     orgId: string,
     data: {
       name: string;
+      description: string | null;
+      photoKey: string | null;
       address: string | null;
       lat: string;
       lng: string;
@@ -208,6 +243,8 @@ export interface OrgRepositoryPort {
     branchId: string,
     data: Partial<{
       name: string;
+      description: string | null;
+      photoKey: string | null;
       address: string | null;
       lat: string;
       lng: string;

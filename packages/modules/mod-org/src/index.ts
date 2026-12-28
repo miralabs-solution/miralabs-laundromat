@@ -1,5 +1,5 @@
 import type { DbClient } from '@laundro/db';
-import type { AuthPort } from '@laundro/ports';
+import type { AuthPort, StoragePort } from '@laundro/ports';
 import { createOrgUseCases, type OrgModule } from './application/org.use-cases.js';
 import { DrizzleOrgRepository } from './infrastructure/drizzle-org.repo.js';
 import {
@@ -29,6 +29,7 @@ export type {
 } from './domain/org.types.js';
 export {
   assignBranchSchema,
+  buildBranchPhotoStorageKey,
   authenticateMaidPinSchema,
   createBranchSchema,
   createMaidInviteInputSchema,
@@ -44,13 +45,20 @@ export type { OrgModule };
 export interface CreateOrgModuleDeps {
   db: DbClient;
   auth?: AuthPort;
+  storage?: StoragePort;
   inviteSecret: string;
 }
 
-export function createOrgModule({ db, auth, inviteSecret }: CreateOrgModuleDeps): OrgModule {
+export function createOrgModule({
+  db,
+  auth,
+  storage,
+  inviteSecret,
+}: CreateOrgModuleDeps): OrgModule {
   const repo = new DrizzleOrgRepository(db);
   return createOrgUseCases({
     repo,
+    storage,
     auth,
     maidCrypto: {
       hashPin,

@@ -1,16 +1,20 @@
-import { ExternalLink } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { Alert } from '@/components/ui/alert';
-import { StatusBadge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { container } from '@/lib/container';
-import { formatDate, formatYearMonth, getBangkokYearMonth } from '@/lib/format';
+import {
+  formatDate,
+  formatYearMonth,
+  getBangkokIsoDate,
+  getBangkokYearMonth,
+} from '@/lib/format';
 import { getServerI18n } from '@/lib/i18n/server';
 import { formatSatangToThb as formatThb } from '@/lib/money';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { QuickAddTransactionForm } from './finance-forms';
+import { AddFirstTransactionButton, AddTransactionButton } from './finance-forms';
 
 function parseMonthParam(monthParam?: string): { year: number; month: number; ym: string } {
   if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
@@ -42,6 +46,15 @@ export default async function AdminFinancePage({
   const isTh = locale === 'th';
   const { year, month, ym } = parseMonthParam(monthParam);
   const monthLabel = formatYearMonth(year, month, locale);
+
+  const monthHref = (y: number, m: number) => {
+    const q = new URLSearchParams();
+    q.set('month', `${y}-${String(m).padStart(2, '0')}`);
+    if (branchId) q.set('branchId', branchId);
+    return `/admin/finance?${q.toString()}`;
+  };
+  const prevMonthHref = monthHref(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
+  const nextMonthHref = monthHref(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1);
 
   const [branchesResult, ticketsResult, summaryResult, txResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -79,6 +92,18 @@ export default async function AdminFinancePage({
     })
   );
 
+  const ledgerGroups = Array.from(
+    ledger.reduce((acc, tx) => {
+      const key = getBangkokIsoDate(new Date(tx.occurredAt));
+      const group = acc.get(key) ?? { key, occurredAt: tx.occurredAt, items: [], netSatang: 0 };
+      group.items.push(tx);
+      group.netSatang += tx.type === 'income' ? tx.amountSatang : -tx.amountSatang;
+      acc.set(key, group);
+      return acc;
+    }, new Map<string, { key: string; occurredAt: Date; items: typeof ledger; netSatang: number }>()),
+    ([, group]) => group
+  ).sort((a, b) => b.key.localeCompare(a.key));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -89,19 +114,45 @@ export default async function AdminFinancePage({
         </div>
 
         {!forbidden && (
-          <form method="GET" className="flex w-full items-center gap-2 sm:w-auto">
-            {branchId && <input type="hidden" name="branchId" value={branchId} />}
-            <Input
-              name="month"
-              type="month"
-              defaultValue={ym}
-              aria-label={t.finance.monthFilterLabel}
-              className="min-w-0 flex-1 sm:w-44 sm:flex-none"
-            />
-            <Button type="submit" variant="outline" className="shrink-0">
-              {t.common.view}
-            </Button>
-          </form>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Link
+              href={prevMonthHref}
+              aria-label={t.finance.prevMonth}
+              className={buttonClasses({ variant: 'outline', size: 'icon' })}
+            >
+              <ChevronLeft className="size-4" strokeWidth={2} aria-hidden />
+            </Link>
+
+            <form method="GET" className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+              {branchId && <input type="hidden" name="branchId" value={branchId} />}
+              <Input
+                name="month"
+                type="month"
+                defaultValue={ym}
+                aria-label={t.finance.monthFilterLabel}
+                className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              />
+              <Button type="submit" variant="outline" className="shrink-0">
+                {t.common.view}
+              </Button>
+            </form>
+
+            <Link
+              href={nextMonthHref}
+              aria-label={t.finance.nextMonth}
+              className={buttonClasses({ variant: 'outline', size: 'icon' })}
+            >
+              <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
+            </Link>
+
+            {branches.length > 0 && (
+              <AddTransactionButton
+                branches={branches}
+                tickets={tickets}
+                defaultBranchId={branchId}
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -207,20 +258,21 @@ export default async function AdminFinancePage({
                   </Link>
                 ))}
               </nav>
-
-              <QuickAddTransactionForm
-                branches={branches}
-                tickets={tickets}
-                defaultBranchId={branchId}
-              />
             </>
           )}
 
           {/* Monthly Ledger */}
           <Card>
-            <h2 className="text-section text-foreground">
-              {t.finance.ledgerTitle} ({monthLabel})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-section text-foreground">
+                {t.finance.ledgerTitle} ({monthLabel})
+              </h2>
+              {ledger.length > 0 && (
+                <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+                  {ledger.length} {t.finance.entryCount}
+                </span>
+              )}
+            </div>
             {txResult.isErr() ? (
               <Alert tone="error" className="mt-4">
                 {isTh
@@ -228,71 +280,106 @@ export default async function AdminFinancePage({
                   : txResult.error.message}
               </Alert>
             ) : ledger.length === 0 ? (
-              <p className="mt-4 text-supporting text-muted-foreground">
-                {t.finance.noTransactions}
-              </p>
+              <div className="mt-4">
+                <p className="text-supporting text-muted-foreground">
+                  {t.finance.noTransactions}
+                </p>
+                {branches.length > 0 && (
+                  <AddFirstTransactionButton
+                    branches={branches}
+                    tickets={tickets}
+                    defaultBranchId={branchId}
+                  />
+                )}
+              </div>
             ) : (
-              <div className="mt-4 divide-y divide-border">
-                {ledger.map((tx) => {
-                  const catLabel =
-                    t.finance.categories[
-                      tx.category as keyof typeof t.finance.categories
-                    ] ?? tx.category.replace('_', ' ');
-                  const paymentMethodLabel =
-                    t.finance.paymentMethods[
-                      tx.paymentMethod as keyof typeof t.finance.paymentMethods
-                    ] ?? tx.paymentMethod.replace('_', ' ');
-                  return (
-                    <div
-                      key={tx.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            status={{
-                              label: tx.type === 'income' ? t.finance.income : t.finance.expense,
-                              tone: tx.type === 'income' ? 'success' : 'error',
-                              icon: tx.type === 'income' ? 'check' : 'alert',
-                            }}
-                          />
-                          <span className="text-body font-semibold text-foreground">
-                            {catLabel}
-                          </span>
-                          <span className="text-caption text-muted-foreground">
-                            • {tx.branchName}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-caption text-muted-foreground">
-                          {formatDate(tx.occurredAt, locale)} • {paymentMethodLabel}
-                          {tx.note ? ` • ${tx.note}` : ''}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        {tx.receiptUrl && (
-                          <a
-                            href={tx.receiptUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-[44px] items-center gap-1 px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
-                          >
-                            <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
-                            {t.docs.openFile}
-                          </a>
-                        )}
-                        <span
-                          className={`text-body font-semibold tabular-nums ${
-                            tx.type === 'income' ? 'text-success' : 'text-error'
-                          }`}
-                        >
-                          {tx.type === 'income' ? '+' : '-'}
-                          {formatThb(tx.amountSatang)}
-                        </span>
-                      </div>
+              <div className="mt-4 space-y-5">
+                {ledgerGroups.map((group) => (
+                  <section key={group.key}>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-border pb-1.5">
+                      <h3 className="text-caption font-semibold text-foreground">
+                        {formatDate(group.occurredAt, locale)}
+                      </h3>
+                      <span
+                        className={`text-caption font-semibold tabular-nums ${
+                          group.netSatang >= 0 ? 'text-muted-foreground' : 'text-error'
+                        }`}
+                      >
+                        {t.finance.dayTotal} {formatThb(group.netSatang)}
+                      </span>
                     </div>
-                  );
-                })}
+
+                    <div className="divide-y divide-border">
+                      {group.items.map((tx) => {
+                        const isIncome = tx.type === 'income';
+                        const catLabel =
+                          t.finance.categories[
+                            tx.category as keyof typeof t.finance.categories
+                          ] ?? tx.category.replace('_', ' ');
+                        const paymentMethodLabel =
+                          t.finance.paymentMethods[
+                            tx.paymentMethod as keyof typeof t.finance.paymentMethods
+                          ] ?? tx.paymentMethod.replace('_', ' ');
+                        const DirectionIcon = isIncome ? ArrowDownLeft : ArrowUpRight;
+                        return (
+                          <div
+                            key={tx.id}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3"
+                          >
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              <span
+                                aria-hidden
+                                className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full ${
+                                  isIncome
+                                    ? 'bg-success-soft text-success'
+                                    : 'bg-error-soft text-error'
+                                }`}
+                              >
+                                <DirectionIcon className="size-4" strokeWidth={2} />
+                              </span>
+
+                              <div className="min-w-0">
+                                <p className="text-body font-semibold text-foreground">
+                                  {catLabel}
+                                  <span className="sr-only">
+                                    {' '}
+                                    — {isIncome ? t.finance.income : t.finance.expense}
+                                  </span>
+                                </p>
+                                <p className="mt-0.5 text-caption text-muted-foreground">
+                                  {tx.branchName} • {paymentMethodLabel}
+                                  {tx.note ? ` • ${tx.note}` : ''}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-4">
+                              {tx.receiptUrl && (
+                                <a
+                                  href={tx.receiptUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex min-h-[44px] items-center gap-1 px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+                                >
+                                  <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
+                                  {t.docs.openFile}
+                                </a>
+                              )}
+                              <span
+                                className={`text-body font-semibold tabular-nums ${
+                                  isIncome ? 'text-success' : 'text-error'
+                                }`}
+                              >
+                                {isIncome ? '+' : '-'}
+                                {formatThb(tx.amountSatang)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
           </Card>

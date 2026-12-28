@@ -17,8 +17,8 @@ export default function AdminDashboardLoading() {
         </div>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
+      <section className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))]">
+        {[0, 1, 2, 3, 4].map((i) => (
           <Card key={i} className="space-y-3">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-8 w-32" />

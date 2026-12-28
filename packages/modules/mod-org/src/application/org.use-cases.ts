@@ -10,12 +10,17 @@ import {
   type Result,
   type TenantContext,
 } from '@laundro/kernel';
-import type { AuthPort } from '@laundro/ports';
+import {
+  createTenantScopedStorage,
+  type AuthPort,
+  type StoragePort,
+} from '@laundro/ports';
 import {
   assertCanManageBranch,
   assertCanManageOrg,
   assignBranchSchema,
   authenticateMaidPinSchema,
+  buildBranchPhotoStorageKey,
   createBranchSchema,
   createMaidInviteInputSchema,
   createOrganizationSchema,
@@ -53,12 +58,16 @@ function toAppError(error: unknown, fallbackMessage: string): AppError {
   return new AppError('EXTERNAL_PROVIDER_ERROR', fallbackMessage, error);
 }
 
+const MEDIA_BUCKET = 'shop-media';
+const MAX_BRANCH_PHOTO_BYTES = 4 * 1024 * 1024;
+
 function generateOpaqueQrToken(): string {
   return globalThis.crypto.randomUUID();
 }
 
 export interface OrgUseCasesDeps {
   repo: OrgRepositoryPort;
+  storage?: StoragePort;
   auth?: AuthPort;
   maidCrypto?: MaidCryptoPort;
   pinRateLimiter?: PinRateLimiter;
@@ -66,6 +75,7 @@ export interface OrgUseCasesDeps {
 
 export function createOrgUseCases({
   repo,
+  storage,
   auth,
   maidCrypto,
   pinRateLimiter = new PinRateLimiter(),
@@ -169,6 +179,8 @@ export function createOrgUseCases({
       try {
         const branch = await repo.createBranch(ctx.orgId, {
           name: parsed.data.name,
+          description: parsed.data.description?.trim() || null,
+          photoKey: parsed.data.photoKey?.trim() || null,
           address: parsed.data.address ?? null,
           lat: parsed.data.lat,
           lng: parsed.data.lng,
@@ -207,6 +219,12 @@ export function createOrgUseCases({
       try {
         const updated = await repo.updateBranch(ctx.orgId, branchId, {
           ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+          ...(parsed.data.description !== undefined
+            ? { description: parsed.data.description?.trim() || null }
+            : {}),
+          ...(parsed.data.photoKey !== undefined
+            ? { photoKey: parsed.data.photoKey?.trim() || null }
+            : {}),
           ...(parsed.data.address !== undefined ? { address: parsed.data.address ?? null } : {}),
           ...(parsed.data.lat !== undefined ? { lat: parsed.data.lat } : {}),
           ...(parsed.data.lng !== undefined ? { lng: parsed.data.lng } : {}),
@@ -225,6 +243,51 @@ export function createOrgUseCases({
         return ok(updated);
       } catch (error) {
         return err(toAppError(error, 'Failed to update branch.'));
+      }
+    },
+
+    async uploadBranchPhoto(
+      ctx: TenantContext,
+      params: { branchId: string; buffer: Uint8Array; contentType: string }
+    ): Promise<Result<{ fileKey: string }, AppError>> {
+      try {
+        assertCanManageBranch(ctx);
+      } catch (error) {
+        return err(toAppError(error, 'Forbidden'));
+      }
+
+      if (!storage) {
+        return err(new AppError('EXTERNAL_PROVIDER_ERROR', 'Storage is not configured.'));
+      }
+      if (!params.branchId.trim()) {
+        return err(new ValidationError('branchId is required for branch photo upload.'));
+      }
+      if (params.buffer.byteLength === 0) {
+        return err(new ValidationError('Uploaded photo cannot be empty.'));
+      }
+      if (params.buffer.byteLength > MAX_BRANCH_PHOTO_BYTES) {
+        return err(new ValidationError('Branch photo size cannot exceed 4MB.'));
+      }
+
+      try {
+        const branch = await repo.findBranchById(ctx.orgId, params.branchId);
+        if (!branch) {
+          return err(new NotFoundError('Branch not found.'));
+        }
+
+        const scopedStorage = createTenantScopedStorage(storage, ctx.orgId);
+        const uploaded = await scopedStorage.upload({
+          bucket: MEDIA_BUCKET,
+          path: buildBranchPhotoStorageKey({
+            orgId: ctx.orgId,
+            branchId: params.branchId,
+          }),
+          buffer: params.buffer,
+          contentType: 'image/webp',
+        });
+        return ok(uploaded);
+      } catch (error) {
+        return err(toAppError(error, 'Failed to upload branch photo.'));
       }
     },
 

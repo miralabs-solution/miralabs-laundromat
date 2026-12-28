@@ -11,10 +11,13 @@ export default function TicketsLoading() {
         <Skeleton className="h-4 w-72" />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-11 w-24 rounded-full" />
-        ))}
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-11 w-28 rounded-full" />
+          ))}
+        </div>
+        <Skeleton className="h-12 w-56 rounded-md" />
       </div>
 
       {[0, 1, 2].map((i) => (
@@ -26,9 +29,9 @@ export default function TicketsLoading() {
           </div>
           <Skeleton className="h-6 w-64" />
           <Skeleton className="h-4 w-full max-w-xl" />
-          <div className="flex justify-between pt-3">
-            <Skeleton className="h-11 w-44 rounded-md" />
-            <Skeleton className="h-11 w-40 rounded-md" />
+          <div className="flex items-center justify-between pt-3">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-11 w-36 rounded-md" />
           </div>
         </Card>
       ))}

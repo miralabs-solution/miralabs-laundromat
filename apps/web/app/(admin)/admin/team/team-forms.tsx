@@ -10,12 +10,11 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { useActionState, useEffect, useState, useTransition } from 'react';
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Dialog,
@@ -25,8 +24,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createMaidInviteAction,
@@ -38,33 +45,62 @@ import {
 
 const INITIAL_STATE: InviteActionState = {};
 
-export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
+function InviteDialog({
+  branches,
+  trigger,
+}: {
+  branches: Branch[];
+  trigger: React.ReactNode;
+}) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const [state, dispatch, isPending] = useActionState(
-    createMaidInviteAction,
-    INITIAL_STATE
-  );
+  const [state, dispatch, isPending] = useActionState(createMaidInviteAction, INITIAL_STATE);
+
+  const [open, setOpen] = useState(false);
   const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [copied, setCopied] = useState(false);
+  /** Set once a link has been generated, so the dialog shows the link instead of the form. */
+  const [issuedUrl, setIssuedUrl] = useState<string | null>(null);
+  const [issuedBranchName, setIssuedBranchName] = useState<string | null>(null);
+  const handledStateRef = useRef<InviteActionState | null>(null);
+
+  const resetForm = useCallback(() => {
+    setBranchId(branches[0]?.id ?? '');
+    setDisplayName('');
+    setPhone('');
+    setCopied(false);
+    setIssuedUrl(null);
+    setIssuedBranchName(null);
+  }, [branches]);
 
   useEffect(() => {
-    if (state.error) {
-      toast.error(state.error);
-    }
-    if (state.success) {
-      setDisplayName('');
-      setPhone('');
-      toast.success(state.success);
-    }
+    if (handledStateRef.current === state) return;
+    handledStateRef.current = state;
+
+    if (state.error) toast.error(state.error);
+    if (!state.inviteUrl) return;
+
+    // The link is shown once and never re-fetched, so the dialog stays open
+    // holding it until the invite is copied and the user closes it.
+    setIssuedUrl(state.inviteUrl);
+    setIssuedBranchName(state.branchName ?? null);
+    setDisplayName('');
+    setPhone('');
+    if (state.success) toast.success(state.success);
   }, [state]);
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isPending) return;
+    if (!nextOpen) resetForm();
+    setOpen(nextOpen);
+  };
+
   const handleCopy = async () => {
-    if (!state.inviteUrl) return;
+    if (!issuedUrl) return;
     try {
-      await navigator.clipboard.writeText(state.inviteUrl);
+      await navigator.clipboard.writeText(issuedUrl);
       setCopied(true);
       toast.success(t.team.copied);
       setTimeout(() => setCopied(false), 2000);
@@ -78,112 +114,187 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
   };
 
   return (
-    <Card>
-      <h2 className="text-section text-foreground">{t.team.generateInviteTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">
-        {t.team.inviteDesc}
-      </p>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent closeLabel={t.common.close}>
+        <DialogHeader>
+          <DialogTitle>{t.team.generateInviteTitle}</DialogTitle>
+          <DialogDescription>
+            {issuedUrl ? t.team.inviteKeepOpenHint : t.team.inviteDialogDesc}
+          </DialogDescription>
+        </DialogHeader>
 
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <label
-            htmlFor="invite-branch"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.team.selectBranch} *
-          </label>
-          <Select
-            id="invite-branch"
-            name="branchId"
-            required
-            value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </Select>
-        </div>
+        {issuedUrl ? (
+          <>
+            <DialogBody className="space-y-4">
+              <div className="rounded-md border border-border bg-success-soft p-4">
+                <p className="text-supporting font-semibold text-success">
+                  {t.team.inviteReady}
+                  {issuedBranchName ? ` (${issuedBranchName})` : ''}
+                </p>
+                <div className="mt-2 flex flex-col gap-2">
+                  <Input
+                    type="text"
+                    readOnly
+                    value={issuedUrl}
+                    aria-label={t.team.inviteUrlLabel}
+                    className="font-mono text-supporting"
+                  />
+                  <Button type="button" onClick={handleCopy}>
+                    {copied ? (
+                      <Check className="size-5" strokeWidth={2} aria-hidden />
+                    ) : (
+                      <Copy className="size-5" strokeWidth={2} aria-hidden />
+                    )}
+                    {copied ? t.team.copied : t.team.copyLink}
+                  </Button>
+                </div>
+              </div>
 
-        <div>
-          <label
-            htmlFor="invite-name"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.auth.fullName} ({t.common.optional})
-          </label>
-          <Input
-            id="invite-name"
-            name="displayName"
-            type="text"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={t.team.namePlaceholder}
-          />
-        </div>
+              <p className="text-caption text-muted-foreground">{t.team.inviteDesc}</p>
+            </DialogBody>
 
-        <div>
-          <label
-            htmlFor="invite-phone"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.auth.phone} ({t.common.optional})
-          </label>
-          <Input
-            id="invite-phone"
-            name="phone"
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="0891234567"
-          />
-        </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIssuedUrl(null);
+                  setIssuedBranchName(null);
+                  setCopied(false);
+                }}
+              >
+                <Plus className="size-4" strokeWidth={2} aria-hidden />
+                {t.team.inviteAnother}
+              </Button>
+              <Button type="button" onClick={() => handleOpenChange(false)}>
+                {t.common.close}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form action={dispatch} className="contents">
+            <DialogBody className="space-y-4">
+              <div>
+                <FieldLabel htmlFor="invite-branch">{t.team.selectBranch} *</FieldLabel>
+                <Select name="branchId" required value={branchId} onValueChange={setBranchId}>
+                  <SelectTrigger id="invite-branch">
+                    <SelectValue placeholder={t.team.selectBranch} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-        <div className="flex flex-col justify-end gap-2">
-          {state.error && <Alert tone="error">{state.error}</Alert>}
-          <Button
-            type="submit"
-            disabled={isPending}
-            aria-busy={isPending}
-            className="w-full"
-          >
-            {isPending ? (
-              <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
-            ) : (
-              <Link2 className="size-5" strokeWidth={2} aria-hidden />
-            )}
-            {isPending ? t.common.pleaseWait : t.team.generateButton}
-          </Button>
-        </div>
-      </form>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="invite-name">
+                    {t.auth.fullName} ({t.common.optional})
+                  </FieldLabel>
+                  <Input
+                    id="invite-name"
+                    name="displayName"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={t.team.namePlaceholder}
+                  />
+                </div>
 
-      {state.inviteUrl && (
-        <div className="mt-5 rounded-md border border-border bg-success-soft p-4">
-          <p className="text-supporting font-semibold text-success">
-            {t.team.inviteReady} ({state.branchName})
-          </p>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input
-              type="text"
-              readOnly
-              value={state.inviteUrl}
-              aria-label={t.team.inviteUrlLabel}
-              className="font-mono text-supporting"
-            />
-            <Button type="button" onClick={handleCopy} className="shrink-0">
-              {copied ? (
-                <Check className="size-5" strokeWidth={2} aria-hidden />
-              ) : (
-                <Copy className="size-5" strokeWidth={2} aria-hidden />
-              )}
-              {copied ? t.team.copied : t.team.copyLink}
-            </Button>
-          </div>
-        </div>
-      )}
-    </Card>
+                <div>
+                  <FieldLabel htmlFor="invite-phone">
+                    {t.auth.phone} ({t.common.optional})
+                  </FieldLabel>
+                  <Input
+                    id="invite-phone"
+                    name="phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0891234567"
+                  />
+                </div>
+              </div>
+
+              <p className="text-caption text-muted-foreground">{t.team.inviteDesc}</p>
+
+              {state.error && <Alert tone="error">{state.error}</Alert>}
+            </DialogBody>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleOpenChange(false)}
+                disabled={isPending}
+              >
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={isPending} aria-busy={isPending}>
+                {isPending ? (
+                  <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+                ) : (
+                  <Link2 className="size-5" strokeWidth={2} aria-hidden />
+                )}
+                {isPending ? t.common.pleaseWait : t.team.generateButton}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FieldLabel({
+  htmlFor,
+  children,
+}: {
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block text-supporting font-semibold text-foreground"
+    >
+      {children}
+    </label>
+  );
+}
+
+export function GenerateInviteButton({ branches }: { branches: Branch[] }) {
+  const { t } = useI18n();
+  return (
+    <InviteDialog
+      branches={branches}
+      trigger={
+        <Button>
+          <Link2 className="size-4" strokeWidth={2} aria-hidden />
+          {t.team.generateButton}
+        </Button>
+      }
+    />
+  );
+}
+
+export function InviteFirstStaffButton({ branches }: { branches: Branch[] }) {
+  const { t } = useI18n();
+  return (
+    <InviteDialog
+      branches={branches}
+      trigger={
+        <Button variant="outline" size="sm" className="mt-3">
+          <Link2 className="size-4" strokeWidth={2} aria-hidden />
+          {t.team.generateButton}
+        </Button>
+      }
+    />
   );
 }
 

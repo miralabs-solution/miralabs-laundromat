@@ -11,9 +11,12 @@ export default function FinanceLoading() {
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-4 w-72" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="size-11 rounded-md" />
           <Skeleton className="h-12 w-44 rounded-md" />
-          <Skeleton className="h-12 w-24 rounded-md" />
+          <Skeleton className="h-12 w-20 rounded-md" />
+          <Skeleton className="size-11 rounded-md" />
+          <Skeleton className="h-12 w-36 rounded-md" />
         </div>
       </div>
 
@@ -26,11 +29,26 @@ export default function FinanceLoading() {
         ))}
       </section>
 
+      <div className="flex flex-wrap gap-2">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-11 w-28 rounded-full" />
+        ))}
+      </div>
+
       <Card className="space-y-4">
         <Skeleton className="h-6 w-40" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-3">
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-md" />
+            <div key={i} className="flex items-center justify-between gap-3">
+              <div className="flex flex-1 items-center gap-3">
+                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-48" />
+                </div>
+              </div>
+              <Skeleton className="h-5 w-24" />
+            </div>
           ))}
         </div>
       </Card>

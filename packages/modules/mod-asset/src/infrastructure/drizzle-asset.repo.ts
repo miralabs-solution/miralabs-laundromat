@@ -41,6 +41,9 @@ export class DrizzleAssetRepository implements AssetRepositoryPort {
       if (filter?.status) {
         conditions.push(eq(assets.status, filter.status));
       }
+      if (filter?.category) {
+        conditions.push(eq(assets.category, filter.category));
+      }
 
       const where = conditions.length > 0 ? and(...conditions) : undefined;
       return await repo.findMany(assets, where);

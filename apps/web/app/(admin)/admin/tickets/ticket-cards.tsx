@@ -7,6 +7,7 @@ import {
   ExternalLink,
   ImageOff,
   Loader2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -24,8 +25,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { formatSatangToThb } from '@/lib/money';
@@ -77,6 +86,7 @@ export function AdminTicketCard({
   const [repairCostThb, setRepairCostThb] = useState(
     (ticket.repairCostSatang / 100).toFixed(2)
   );
+  const [manageOpen, setManageOpen] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
 
@@ -94,14 +104,27 @@ export function AdminTicketCard({
     }
   }, [highlighted]);
 
+  const handledStatusRef = useRef<ActionState | null>(null);
+  const handledResolveRef = useRef<ActionState | null>(null);
+
   useEffect(() => {
+    if (handledStatusRef.current === statusState) return;
+    handledStatusRef.current = statusState;
     if (statusState.error) toast.error(statusState.error);
-    if (statusState.success) toast.success(statusState.success);
+    if (statusState.success) {
+      toast.success(statusState.success);
+      setManageOpen(false);
+    }
   }, [statusState]);
 
   useEffect(() => {
+    if (handledResolveRef.current === resolveState) return;
+    handledResolveRef.current = resolveState;
     if (resolveState.error) toast.error(resolveState.error);
-    if (resolveState.success) toast.success(resolveState.success);
+    if (resolveState.success) {
+      toast.success(resolveState.success);
+      setManageOpen(false);
+    }
   }, [resolveState]);
 
   const feedbackError = statusState.error ?? resolveState.error;
@@ -190,102 +213,133 @@ export function AdminTicketCard({
           </div>
         )}
 
-        {feedbackError && (
-          <Alert tone="error" className="mt-4">
-            {feedbackError}
-          </Alert>
-        )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <span className="text-caption text-muted-foreground">
+            {t.common.status}: {statusLabels[ticket.status]}
+          </span>
 
-        <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-          <form
-            action={statusDispatch}
-            className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end"
-          >
-            <input type="hidden" name="ticketId" value={ticket.id} />
-            <div className="w-full sm:w-44">
-              <label
-                htmlFor={statusSelectId}
-                className="mb-1 block text-caption font-semibold text-muted-foreground"
-              >
-                {t.common.status}
-              </label>
-              <Select
-                id={statusSelectId}
-                name="status"
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value as TicketStatus)}
-                className="w-full"
-              >
-                <option value="open">{statusLabels.open}</option>
-                <option value="in_progress">{statusLabels.in_progress}</option>
-                <option value="resolved">{statusLabels.resolved}</option>
-                <option value="closed">{statusLabels.closed}</option>
-              </Select>
-            </div>
-            <Button
-              type="submit"
-              variant="outline"
-              disabled={statusPending}
-              aria-busy={statusPending}
-              className="w-full sm:w-auto"
-            >
-              {statusPending && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
-              {statusPending ? t.common.saving : t.common.save}
-            </Button>
-          </form>
-
-          <form
-            ref={resolveFormRef}
-            action={resolveDispatch}
-            className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end"
-          >
-            <input type="hidden" name="ticketId" value={ticket.id} />
-            <div className="w-full sm:w-36">
-              <label
-                htmlFor={costInputId}
-                className="mb-1 block text-caption font-semibold text-muted-foreground"
-              >
-                {t.tickets.repairCost}
-              </label>
-              <Input
-                id={costInputId}
-                name="repairCostThb"
-                type="number"
-                min="0"
-                step="0.01"
-                value={repairCostThb}
-                onChange={(e) => setRepairCostThb(e.target.value)}
-                disabled={isAlreadyResolved || resolvePending}
-                className="w-full tabular-nums"
-              />
-            </div>
-            <ConfirmDialog
-              title={t.tickets.resolveConfirmTitle}
-              description={t.tickets.resolveConfirmDesc}
-              confirmLabel={t.tickets.resolveTicket}
-              cancelLabel={t.common.cancel}
-              onConfirm={() => resolveFormRef.current?.requestSubmit()}
-              trigger={
-                <Button
-                  type="button"
-                  disabled={resolvePending || isAlreadyResolved}
-                  aria-busy={resolvePending}
-                  className="w-full sm:w-auto"
-                >
-                  {resolvePending ? (
-                    <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
-                  ) : (
-                    <CheckCircle2 className="size-5" strokeWidth={2} aria-hidden />
-                  )}
-                  {resolvePending
-                    ? t.common.saving
-                    : isAlreadyResolved
-                      ? statusLabels[ticket.status]
-                      : t.tickets.resolveTicket}
-                </Button>
+          <Dialog
+            open={manageOpen}
+            onOpenChange={(next) => {
+              if (!next && (statusPending || resolvePending)) return;
+              if (!next) {
+                setSelectedStatus(ticket.status);
+                setRepairCostThb((ticket.repairCostSatang / 100).toFixed(2));
               }
-            />
-          </form>
+              setManageOpen(next);
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" size="sm">
+                <SlidersHorizontal className="size-4" strokeWidth={2} aria-hidden />
+                {t.tickets.manageTicket}
+              </Button>
+            </DialogTrigger>
+
+            <DialogContent closeLabel={t.common.close}>
+              <DialogHeader>
+                <DialogTitle>{ticket.title}</DialogTitle>
+                <DialogDescription>{t.tickets.manageDialogDesc}</DialogDescription>
+              </DialogHeader>
+
+              <DialogBody className="space-y-5">
+                {feedbackError && <Alert tone="error">{feedbackError}</Alert>}
+
+                <form action={statusDispatch} className="space-y-2">
+                  <input type="hidden" name="ticketId" value={ticket.id} />
+                  <label
+                    htmlFor={statusSelectId}
+                    className="mb-1.5 block text-supporting font-semibold text-foreground"
+                  >
+                    {t.common.status}
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Select
+                      name="status"
+                      value={selectedStatus}
+                      onValueChange={(value) => setSelectedStatus(value as TicketStatus)}
+                    >
+                      <SelectTrigger id={statusSelectId} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="open">{statusLabels.open}</SelectItem>
+                        <SelectItem value="in_progress">{statusLabels.in_progress}</SelectItem>
+                        <SelectItem value="resolved">{statusLabels.resolved}</SelectItem>
+                        <SelectItem value="closed">{statusLabels.closed}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      disabled={statusPending || resolvePending}
+                      aria-busy={statusPending}
+                      className="shrink-0"
+                    >
+                      {statusPending && (
+                        <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+                      )}
+                      {statusPending ? t.common.saving : t.common.save}
+                    </Button>
+                  </div>
+                </form>
+
+                <form
+                  ref={resolveFormRef}
+                  action={resolveDispatch}
+                  className="space-y-2 border-t border-border pt-5"
+                >
+                  <input type="hidden" name="ticketId" value={ticket.id} />
+                  <label
+                    htmlFor={costInputId}
+                    className="mb-1.5 block text-supporting font-semibold text-foreground"
+                  >
+                    {t.tickets.repairCost}
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id={costInputId}
+                      name="repairCostThb"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={repairCostThb}
+                      onChange={(e) => setRepairCostThb(e.target.value)}
+                      disabled={isAlreadyResolved || resolvePending}
+                      className="w-full tabular-nums"
+                    />
+                    <ConfirmDialog
+                      title={t.tickets.resolveConfirmTitle}
+                      description={t.tickets.resolveConfirmDesc}
+                      confirmLabel={t.tickets.resolveTicket}
+                      cancelLabel={t.common.cancel}
+                      onConfirm={() => resolveFormRef.current?.requestSubmit()}
+                      trigger={
+                        <Button
+                          type="button"
+                          disabled={resolvePending || statusPending || isAlreadyResolved}
+                          aria-busy={resolvePending}
+                          className="shrink-0"
+                        >
+                          {resolvePending ? (
+                            <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+                          ) : (
+                            <CheckCircle2 className="size-5" strokeWidth={2} aria-hidden />
+                          )}
+                          {resolvePending
+                            ? t.common.saving
+                            : isAlreadyResolved
+                              ? statusLabels[ticket.status]
+                              : t.tickets.resolveTicket}
+                        </Button>
+                      }
+                    />
+                  </div>
+                </form>
+              </DialogBody>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {/* Photo Lightbox Dialog */}

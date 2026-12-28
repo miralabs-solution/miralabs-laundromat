@@ -1,5 +1,6 @@
-import { ArrowRight, Plus, Wrench } from 'lucide-react';
+import { ArrowRight, Plus, TrendingDown, TrendingUp, Wrench } from 'lucide-react';
 import Link from 'next/link';
+import type { TicketSeverity } from '@laundro/mod-asset';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
@@ -15,8 +16,86 @@ import {
 import { getServerI18n } from '@/lib/i18n/server';
 import { formatSatangToThb as formatThb } from '@/lib/money';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { getShiftStatusMeta } from '@/lib/status';
+import { getTicketSeverityMeta, getShiftStatusMeta } from '@/lib/status';
 import { ShiftDetailsButton } from './shift-details-dialog';
+
+/** Highest first, matching the ticket list's own ordering. */
+const SEVERITY_RANK: Record<TicketSeverity, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+const URGENT_SEVERITIES = new Set<TicketSeverity>(['critical', 'high']);
+const URGENT_LIMIT = 5;
+const EXPIRING_LIMIT = 5;
+
+/** Null when there is no prior figure to compare against. */
+function pctChange(current: number, previous: number): number | null {
+  if (previous === 0) return null;
+  return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+function DeltaLine({
+  current,
+  previous,
+  goodWhenUp,
+  vsLabel,
+  noPrevLabel,
+}: {
+  current: number;
+  previous: number | null;
+  goodWhenUp: boolean;
+  vsLabel: string;
+  noPrevLabel: string;
+}) {
+  if (previous === null) {
+    return <p className="mt-1 text-caption text-muted-foreground">{noPrevLabel}</p>;
+  }
+
+  const pct = pctChange(current, previous);
+  if (pct === null) {
+    return <p className="mt-1 text-caption text-muted-foreground">{noPrevLabel}</p>;
+  }
+
+  const isUp = pct > 0;
+  const isFlat = Math.abs(pct) < 0.05;
+  const Icon = isUp ? TrendingUp : TrendingDown;
+  const tone = isFlat
+    ? 'text-muted-foreground'
+    : isUp === goodWhenUp
+      ? 'text-success'
+      : 'text-error';
+
+  return (
+    <p className={`mt-1 inline-flex items-center gap-1 text-caption tabular-nums ${tone}`}>
+      {!isFlat && <Icon className="size-3.5" strokeWidth={2} aria-hidden />}
+      {isFlat ? '±0%' : `${isUp ? '+' : ''}${pct.toFixed(1)}%`}
+      <span className="text-muted-foreground">{vsLabel}</span>
+    </p>
+  );
+}
+
+function StatTile({
+  label,
+  href,
+  children,
+}: {
+  label: string;
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="block rounded-lg border border-border bg-paper p-4 transition-colors duration-150 hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-6"
+    >
+      <p className="text-caption font-semibold text-muted-foreground">{label}</p>
+      {children}
+    </Link>
+  );
+}
 
 export default async function AdminDashboardPage() {
   const [ctx, { locale, t }] = await Promise.all([
@@ -28,6 +107,8 @@ export default async function AdminDashboardPage() {
   const now = new Date();
   const { year, month } = getBangkokYearMonth(now);
   const monthLabel = formatYearMonth(year, month, locale);
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
 
   const [
     orgResult,
@@ -36,6 +117,7 @@ export default async function AdminDashboardPage() {
     openTicketsResult,
     inProgressTicketsResult,
     monthlySummaryResult,
+    prevMonthlySummaryResult,
     expiringDocsResult,
   ] = await Promise.all([
     container.org.getOrganization(ctx),
@@ -44,6 +126,7 @@ export default async function AdminDashboardPage() {
     container.asset.listTickets(ctx, { status: 'open' }),
     container.asset.listTickets(ctx, { status: 'in_progress' }),
     container.finance.getMonthlySummary(ctx, { year, month }),
+    container.finance.getMonthlySummary(ctx, { year: prevYear, month: prevMonth }),
     container.docs.listExpiringDocuments(ctx, 30),
   ]);
 
@@ -72,9 +155,37 @@ export default async function AdminDashboardPage() {
     ? inProgressTicketsResult.value
     : [];
   const summary = monthlySummaryResult.isOk() ? monthlySummaryResult.value : null;
-  const expiringDocs = expiringDocsResult.isOk() ? expiringDocsResult.value : null;
+  // A failed previous month only costs the comparison, never the page.
+  const prevSummary = prevMonthlySummaryResult.isOk()
+    ? prevMonthlySummaryResult.value
+    : null;
+  const allExpiringDocs = expiringDocsResult.isOk() ? expiringDocsResult.value : null;
+
+  // listExpiringDocuments has no lower bound, so documents that lapsed long ago
+  // arrive here too; they are a separate backlog from "expiring in 30 days".
+  const expiredDocs =
+    allExpiringDocs?.filter(
+      (doc) => doc.expiresAt !== null && doc.expiresAt.getTime() < now.getTime()
+    ) ?? [];
+  const expiringSoonDocs =
+    allExpiringDocs?.filter(
+      (doc) => doc.expiresAt !== null && doc.expiresAt.getTime() >= now.getTime()
+    ) ?? [];
+  const docsToShow = [...expiredDocs, ...expiringSoonDocs];
+  const hiddenDocCount = Math.max(0, docsToShow.length - EXPIRING_LIMIT);
+
+  const urgentTickets = [...openTickets, ...inProgressTickets]
+    .filter((ticket) => URGENT_SEVERITIES.has(ticket.severity))
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+        b.createdAt.getTime() - a.createdAt.getTime()
+    );
+  const urgentToShow = urgentTickets.slice(0, URGENT_LIMIT);
 
   const latestAttendanceByBranch = pickLatestAttendanceByBranch(todayAttendance);
+
+  const unavailableLabel = isTh ? 'โหลดข้อมูลไม่สำเร็จ' : 'Unavailable';
 
   return (
     <div className="space-y-6">
@@ -122,59 +233,77 @@ export default async function AdminDashboardPage() {
         </Alert>
       )}
 
-      {/* KPI Row */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI row — auto-fits however many tiles this role is allowed to see. */}
+      <section className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))]">
         {!financeForbidden && (
           <>
-            <Card>
-              <p className="text-caption font-semibold text-muted-foreground">
-                {t.dashboard.incomeSuffix} ({monthLabel})
-              </p>
+            <StatTile label={`${t.dashboard.incomeSuffix} (${monthLabel})`} href="/admin/finance">
               {summary ? (
                 <>
                   <p className="mt-2 text-title tabular-nums text-success">
                     {formatThb(summary.totalIncomeSatang)}
                   </p>
-                  <p className="mt-1 text-caption tabular-nums text-muted-foreground">
-                    {t.dashboard.netLabel} {formatThb(summary.netBalanceSatang)}
-                  </p>
+                  <DeltaLine
+                    current={summary.totalIncomeSatang}
+                    previous={prevSummary ? prevSummary.totalIncomeSatang : null}
+                    goodWhenUp
+                    vsLabel={t.dashboard.vsLastMonth}
+                    noPrevLabel={t.dashboard.noPrevMonth}
+                  />
                 </>
               ) : (
-                <p className="mt-2 text-supporting text-error">
-                  {isTh ? 'โหลดข้อมูลไม่สำเร็จ' : 'Unavailable'}
-                </p>
+                <p className="mt-2 text-supporting text-error">{unavailableLabel}</p>
               )}
-            </Card>
+            </StatTile>
 
-            <Card>
-              <p className="text-caption font-semibold text-muted-foreground">
-                {t.dashboard.expenseSuffix} ({monthLabel})
-              </p>
+            <StatTile
+              label={`${t.dashboard.expenseSuffix} (${monthLabel})`}
+              href="/admin/finance"
+            >
               {summary ? (
                 <>
                   <p className="mt-2 text-title tabular-nums text-error">
                     {formatThb(summary.totalExpenseSatang)}
                   </p>
-                  <p className="mt-1 text-caption tabular-nums text-muted-foreground">
-                    {t.dashboard.acrossBranches} {summary.branches.length}{' '}
-                    {summary.branches.length === 1
-                      ? t.dashboard.activeBranch
-                      : t.dashboard.activeBranches}
-                  </p>
+                  <DeltaLine
+                    current={summary.totalExpenseSatang}
+                    previous={prevSummary ? prevSummary.totalExpenseSatang : null}
+                    goodWhenUp={false}
+                    vsLabel={t.dashboard.vsLastMonth}
+                    noPrevLabel={t.dashboard.noPrevMonth}
+                  />
                 </>
               ) : (
-                <p className="mt-2 text-supporting text-error">
-                  {isTh ? 'โหลดข้อมูลไม่สำเร็จ' : 'Unavailable'}
-                </p>
+                <p className="mt-2 text-supporting text-error">{unavailableLabel}</p>
               )}
-            </Card>
+            </StatTile>
+
+            <StatTile label={`${t.dashboard.netTitle} (${monthLabel})`} href="/admin/finance">
+              {summary ? (
+                <>
+                  <p
+                    className={`mt-2 text-title tabular-nums ${
+                      summary.netBalanceSatang >= 0 ? 'text-foreground' : 'text-error'
+                    }`}
+                  >
+                    {formatThb(summary.netBalanceSatang)}
+                  </p>
+                  <DeltaLine
+                    current={summary.netBalanceSatang}
+                    previous={prevSummary ? prevSummary.netBalanceSatang : null}
+                    goodWhenUp
+                    vsLabel={t.dashboard.vsLastMonth}
+                    noPrevLabel={t.dashboard.noPrevMonth}
+                  />
+                </>
+              ) : (
+                <p className="mt-2 text-supporting text-error">{unavailableLabel}</p>
+              )}
+            </StatTile>
           </>
         )}
 
-        <Card>
-          <p className="text-caption font-semibold text-muted-foreground">
-            {t.dashboard.openTickets}
-          </p>
+        <StatTile label={t.dashboard.openTickets} href="/admin/tickets?status=open">
           {openTicketsResult.isOk() && inProgressTicketsResult.isOk() ? (
             <>
               <p className="mt-2 text-title tabular-nums text-foreground">
@@ -185,43 +314,90 @@ export default async function AdminDashboardPage() {
               </p>
             </>
           ) : (
-            <p className="mt-2 text-supporting text-error">
-              {isTh ? 'โหลดข้อมูลไม่สำเร็จ' : 'Unavailable'}
-            </p>
+            <p className="mt-2 text-supporting text-error">{unavailableLabel}</p>
           )}
-        </Card>
+        </StatTile>
 
         {!docsForbidden && (
-          <Card>
-            <p className="text-caption font-semibold text-muted-foreground">
-              {t.dashboard.expiringDocs}
-            </p>
-            {expiringDocs ? (
-              <p
-                className={`mt-2 text-title tabular-nums ${
-                  expiringDocs.length > 0 ? 'text-warning' : 'text-foreground'
-                }`}
-              >
-                {expiringDocs.length}
-              </p>
+          <StatTile label={t.dashboard.expiringDocs} href="/admin/documents">
+            {allExpiringDocs ? (
+              <>
+                <p
+                  className={`mt-2 text-title tabular-nums ${
+                    expiringSoonDocs.length > 0 ? 'text-warning' : 'text-foreground'
+                  }`}
+                >
+                  {expiringSoonDocs.length}
+                </p>
+                <p className="mt-1 text-caption tabular-nums text-muted-foreground">
+                  {expiredDocs.length > 0 ? (
+                    <span className="text-error">
+                      {expiredDocs.length} {t.dashboard.expiredCount}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      {t.dashboard.openDocVault}
+                      <ArrowRight className="size-3.5" strokeWidth={2} aria-hidden />
+                    </span>
+                  )}
+                </p>
+              </>
             ) : (
-              <p className="mt-2 text-supporting text-error">
-                {isTh ? 'โหลดข้อมูลไม่สำเร็จ' : 'Unavailable'}
-              </p>
+              <p className="mt-2 text-supporting text-error">{unavailableLabel}</p>
             )}
-            <Link
-              href="/admin/documents"
-              className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-caption font-semibold text-primary hover:text-primary-strong hover:underline"
-            >
-              {t.dashboard.openDocVault}
-              <ArrowRight className="size-3.5" strokeWidth={2} aria-hidden />
-            </Link>
-          </Card>
+          </StatTile>
         )}
       </section>
 
+      {/* Urgent tickets — hidden entirely when nothing is urgent. */}
+      {urgentToShow.length > 0 && (
+        <Card className="border-error/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-section text-foreground">{t.dashboard.urgentTitle}</h2>
+              <p className="mt-0.5 text-caption text-muted-foreground">
+                {t.dashboard.urgentDesc}
+              </p>
+            </div>
+            <Link
+              href="/admin/tickets"
+              className="inline-flex min-h-[44px] items-center gap-1 px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+            >
+              {t.dashboard.viewAll}
+              <ArrowRight className="size-3.5" strokeWidth={2} aria-hidden />
+            </Link>
+          </div>
+
+          <div className="mt-4 divide-y divide-border">
+            {urgentToShow.map((ticket) => (
+              <Link
+                key={ticket.id}
+                href={`/admin/tickets?ticketId=${ticket.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 hover:bg-muted/40"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-body font-semibold text-foreground">{ticket.title}</p>
+                  <p className="mt-0.5 text-caption text-muted-foreground">
+                    {ticket.branchName}
+                    {ticket.assetCode ? ` • ${ticket.assetCode}` : ''} •{' '}
+                    {formatDate(ticket.createdAt, locale)}
+                  </p>
+                </div>
+                <StatusBadge status={getTicketSeverityMeta(ticket.severity, locale)} />
+              </Link>
+            ))}
+          </div>
+
+          {urgentTickets.length > URGENT_LIMIT && (
+            <p className="mt-3 text-caption text-muted-foreground">
+              {t.dashboard.andMore} {urgentTickets.length - URGENT_LIMIT} {t.dashboard.items}
+            </p>
+          )}
+        </Card>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Today's Maid Check-in Status per Branch */}
+        {/* Today's attendant check-in status per branch */}
         <Card>
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-section text-foreground">
@@ -289,7 +465,7 @@ export default async function AdminDashboardPage() {
           )}
         </Card>
 
-        {/* Expiring Documents Alert List */}
+        {/* Expiring and already-expired documents */}
         {!docsForbidden && (
           <Card>
             <div className="flex items-center justify-between gap-2">
@@ -310,52 +486,60 @@ export default async function AdminDashboardPage() {
                   ? 'ไม่สามารถโหลดรายการเอกสารใกล้หมดอายุได้'
                   : 'Unable to load expiring documents.'}
               </Alert>
-            ) : !expiringDocs || expiringDocs.length === 0 ? (
+            ) : docsToShow.length === 0 ? (
               <p className="mt-4 text-supporting text-muted-foreground">
                 {t.dashboard.allDocsUpToDate}
               </p>
             ) : (
-              <div className="mt-4 divide-y divide-border">
-                {expiringDocs.map((doc) => {
-                  const isExpired =
-                    doc.expiresAt !== null && doc.expiresAt.getTime() < now.getTime();
-                  const docTypeLabel =
-                    t.docs.types[doc.docType as keyof typeof t.docs.types] ??
-                    doc.docType.replace('_', ' ');
-                  return (
-                    <div
-                      key={doc.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3"
-                    >
-                      <div>
-                        <p className="text-body font-semibold text-foreground">
-                          {doc.title}
-                        </p>
-                        <p className="text-caption text-muted-foreground">
-                          {doc.branchName} • {docTypeLabel}
-                          {doc.assetCode ? ` • ${doc.assetCode}` : ''}
-                        </p>
-                      </div>
+              <>
+                <div className="mt-4 divide-y divide-border">
+                  {docsToShow.slice(0, EXPIRING_LIMIT).map((doc) => {
+                    const isExpired =
+                      doc.expiresAt !== null && doc.expiresAt.getTime() < now.getTime();
+                    const docTypeLabel =
+                      t.docs.types[doc.docType as keyof typeof t.docs.types] ??
+                      doc.docType.replace('_', ' ');
+                    return (
+                      <div
+                        key={doc.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-body font-semibold text-foreground">
+                            {doc.title}
+                          </p>
+                          <p className="text-caption text-muted-foreground">
+                            {doc.branchName} • {docTypeLabel}
+                            {doc.assetCode ? ` • ${doc.assetCode}` : ''}
+                          </p>
+                        </div>
 
-                      <StatusBadge
-                        status={{
-                          label: doc.expiresAt
-                            ? `${isExpired ? t.dashboard.expired : t.dashboard.expiresOn} ${formatDate(doc.expiresAt, locale)}`
-                            : t.dashboard.expiresOn,
-                          tone: isExpired ? 'error' : 'warning',
-                          icon: isExpired ? 'error' : 'alert',
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                        <StatusBadge
+                          status={{
+                            label: doc.expiresAt
+                              ? `${isExpired ? t.dashboard.expired : t.dashboard.expiresOn} ${formatDate(doc.expiresAt, locale)}`
+                              : t.dashboard.expiresOn,
+                            tone: isExpired ? 'error' : 'warning',
+                            icon: isExpired ? 'error' : 'alert',
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {hiddenDocCount > 0 && (
+                  <p className="mt-3 text-caption text-muted-foreground">
+                    {t.dashboard.andMore} {hiddenDocCount} {t.dashboard.items}
+                  </p>
+                )}
+              </>
             )}
           </Card>
         )}
       </div>
 
-      {/* Per-Branch Monthly Cashflow Breakdown */}
+      {/* Per-branch monthly cashflow breakdown */}
       {!financeForbidden && (
         <Card>
           <div className="flex items-center justify-between gap-2">
@@ -381,44 +565,80 @@ export default async function AdminDashboardPage() {
               {t.dashboard.noFinanceRecords}
             </p>
           ) : (
-            <div className="mt-4 divide-y divide-border">
-              {summary.branches.map((branchSummary) => (
-                <div
-                  key={branchSummary.branchId}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div>
-                    <Link
-                      href={`/admin/finance?branchId=${branchSummary.branchId}`}
-                      className="text-body font-semibold text-foreground hover:text-primary-strong hover:underline"
-                    >
-                      {branchSummary.branchName}
-                    </Link>
-                    <p className="text-caption tabular-nums text-muted-foreground">
-                      {branchSummary.transactionCount}{' '}
-                      {branchSummary.transactionCount === 1
-                        ? t.dashboard.transactionSingular
-                        : t.dashboard.transactionPlural}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4 text-supporting tabular-nums">
-                    <span className="text-success">
-                      +{formatThb(branchSummary.totalIncomeSatang)}
-                    </span>
-                    <span className="text-error">
-                      -{formatThb(branchSummary.totalExpenseSatang)}
-                    </span>
-                    <span
-                      className={`font-semibold ${
-                        branchSummary.netBalanceSatang >= 0 ? 'text-foreground' : 'text-error'
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[32rem] border-collapse text-supporting">
+                <thead>
+                  <tr className="border-b border-border text-caption text-muted-foreground">
+                    <th scope="col" className="py-2 text-left font-semibold">
+                      {t.common.branch}
+                    </th>
+                    <th scope="col" className="py-2 text-right font-semibold">
+                      {t.finance.income}
+                    </th>
+                    <th scope="col" className="py-2 text-right font-semibold">
+                      {t.finance.expense}
+                    </th>
+                    <th scope="col" className="py-2 text-right font-semibold">
+                      {t.dashboard.netTitle}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {summary.branches.map((branchSummary) => (
+                    <tr key={branchSummary.branchId}>
+                      <td className="py-3 pr-3">
+                        <Link
+                          href={`/admin/finance?branchId=${branchSummary.branchId}`}
+                          className="text-body font-semibold text-foreground hover:text-primary-strong hover:underline"
+                        >
+                          {branchSummary.branchName}
+                        </Link>
+                        <p className="text-caption tabular-nums text-muted-foreground">
+                          {branchSummary.transactionCount}{' '}
+                          {branchSummary.transactionCount === 1
+                            ? t.dashboard.transactionSingular
+                            : t.dashboard.transactionPlural}
+                        </p>
+                      </td>
+                      <td className="py-3 text-right tabular-nums text-success">
+                        +{formatThb(branchSummary.totalIncomeSatang)}
+                      </td>
+                      <td className="py-3 text-right tabular-nums text-error">
+                        -{formatThb(branchSummary.totalExpenseSatang)}
+                      </td>
+                      <td
+                        className={`py-3 text-right font-semibold tabular-nums ${
+                          branchSummary.netBalanceSatang >= 0
+                            ? 'text-foreground'
+                            : 'text-error'
+                        }`}
+                      >
+                        {formatThb(branchSummary.netBalanceSatang)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-border">
+                    <th scope="row" className="py-3 text-left text-body font-semibold text-foreground">
+                      {t.dashboard.totalRow}
+                    </th>
+                    <td className="py-3 text-right font-semibold tabular-nums text-success">
+                      +{formatThb(summary.totalIncomeSatang)}
+                    </td>
+                    <td className="py-3 text-right font-semibold tabular-nums text-error">
+                      -{formatThb(summary.totalExpenseSatang)}
+                    </td>
+                    <td
+                      className={`py-3 text-right font-semibold tabular-nums ${
+                        summary.netBalanceSatang >= 0 ? 'text-foreground' : 'text-error'
                       }`}
                     >
-                      {t.dashboard.netLabel} {formatThb(branchSummary.netBalanceSatang)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                      {formatThb(summary.netBalanceSatang)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
         </Card>

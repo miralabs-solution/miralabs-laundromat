@@ -87,7 +87,7 @@ export async function uploadAdminFile({
   file: Blob;
   filename: string;
   branchId: string;
-  module: 'finance' | 'docs';
+  module: 'finance' | 'docs' | 'branch';
   locale: Locale;
   translateError?: (message: string, locale: Locale, fallback: string) => string;
 }): Promise<string> {

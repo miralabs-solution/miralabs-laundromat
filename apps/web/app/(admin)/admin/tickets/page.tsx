@@ -1,25 +1,35 @@
 import Link from 'next/link';
-import type { TicketStatus } from '@laundro/mod-asset';
+import type { TicketSeverity, TicketStatus } from '@laundro/mod-asset';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import { AdminTicketCard, type AdminTicketView } from './ticket-cards';
+import { TicketSeverityFilter } from './ticket-filters';
 
 const VALID_STATUSES = new Set<TicketStatus>(['open', 'in_progress', 'resolved', 'closed']);
+const VALID_SEVERITIES = new Set<TicketSeverity>(['low', 'medium', 'high', 'critical']);
+/** Highest first, so the most urgent ticket is the one you see at the top. */
+const SEVERITY_RANK: Record<TicketSeverity, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
 
 export default async function AdminTicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; ticketId?: string }>;
+  searchParams: Promise<{ status?: string; severity?: string; ticketId?: string }>;
 }) {
-  const [{ status, ticketId }, { locale, t }] = await Promise.all([
+  const [{ status, severity, ticketId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
   const params = new URLSearchParams();
   if (status) params.set('status', status);
+  if (severity) params.set('severity', severity);
   if (ticketId) params.set('ticketId', ticketId);
   const nextPath = params.toString()
     ? `/admin/tickets?${params.toString()}`
@@ -40,12 +50,29 @@ export default async function AdminTicketsPage({
     status && VALID_STATUSES.has(status as TicketStatus)
       ? (status as TicketStatus)
       : undefined;
+  const activeSeverity =
+    severity && VALID_SEVERITIES.has(severity as TicketSeverity)
+      ? (severity as TicketSeverity)
+      : undefined;
 
-  const ticketsResult = await container.asset.listTickets(
-    ctx,
-    activeStatus ? { status: activeStatus } : undefined
-  );
-  const rawTickets = ticketsResult.isOk() ? ticketsResult.value : [];
+  // Fetched unfiltered so the status chips can carry honest counts; the two
+  // filters are then applied here rather than in a second query.
+  const ticketsResult = await container.asset.listTickets(ctx);
+  const allTickets = ticketsResult.isOk() ? ticketsResult.value : [];
+
+  const statusCounts = allTickets.reduce<Record<string, number>>((acc, item) => {
+    acc[item.status] = (acc[item.status] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  const rawTickets = allTickets
+    .filter((item) => (activeStatus ? item.status === activeStatus : true))
+    .filter((item) => (activeSeverity ? item.severity === activeSeverity : true))
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+        b.createdAt.getTime() - a.createdAt.getTime()
+    );
 
   const tickets: AdminTicketView[] = await Promise.all(
     rawTickets.map(async (item) => {
@@ -86,28 +113,43 @@ export default async function AdminTicketsPage({
         <p className="mt-1 text-supporting text-muted-foreground">{t.tickets.subtitle}</p>
       </div>
 
-      <nav aria-label={t.common.status} className="flex flex-wrap items-center gap-2">
-        {statusTabs.map((tab) => {
-          const isCurrent = activeStatus === tab.value;
-          const href = tab.value
-            ? `/admin/tickets?status=${tab.value}`
-            : '/admin/tickets';
-          return (
-            <Link
-              key={tab.value ?? 'all'}
-              href={href}
-              aria-current={isCurrent ? 'page' : undefined}
-              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
-                isCurrent
-                  ? 'bg-primary text-primary-foreground'
-                  : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <div className="space-y-3">
+        <nav aria-label={t.common.status} className="flex flex-wrap items-center gap-2">
+          {statusTabs.map((tab) => {
+            const isCurrent = activeStatus === tab.value;
+            const tabParams = new URLSearchParams();
+            if (tab.value) tabParams.set('status', tab.value);
+            if (activeSeverity) tabParams.set('severity', activeSeverity);
+            const href = tabParams.toString()
+              ? `/admin/tickets?${tabParams.toString()}`
+              : '/admin/tickets';
+            const count = tab.value ? statusCounts[tab.value] ?? 0 : allTickets.length;
+            return (
+              <Link
+                key={tab.value ?? 'all'}
+                href={href}
+                aria-current={isCurrent ? 'page' : undefined}
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
+                  isCurrent
+                    ? 'bg-primary text-primary-foreground'
+                    : 'border border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`rounded-full px-1.5 text-caption tabular-nums ${
+                    isCurrent ? 'bg-primary-foreground/20' : 'bg-muted'
+                  }`}
+                >
+                  {count}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <TicketSeverityFilter status={activeStatus} severity={activeSeverity} />
+      </div>
 
       {ticketsResult.isErr() ? (
         <Alert tone="error">
@@ -120,7 +162,7 @@ export default async function AdminTicketsPage({
           {tickets.length === 0 ? (
             <Card className="border-dashed text-center">
               <p className="text-body font-semibold text-foreground">
-                {t.tickets.noTickets}
+                {activeSeverity ? t.tickets.noTicketsMatchFilter : t.tickets.noTickets}
               </p>
             </Card>
           ) : (
