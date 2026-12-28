@@ -9,6 +9,7 @@ import { getAppBaseUrl } from '@/lib/app-url';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
+import { RegenerateQrButton } from '../../branch-forms';
 import { PrintSheetButton } from './print-button';
 
 async function makeQrDataUrl(content: string): Promise<string> {
@@ -46,6 +47,7 @@ export default async function BranchQrPrintPage({
 
   const branch = branchResult.value;
   const assets = assetsResult.isOk() ? assetsResult.value : [];
+  const canManageBranches = ctx.role === 'owner' || ctx.role === 'manager';
 
   const branchCheckinUrl = `${baseUrl}/maid/checkin?token=${encodeURIComponent(
     branch.checkinQrToken
@@ -88,6 +90,9 @@ export default async function BranchQrPrintPage({
             {t.branches.manageAssets}
           </Link>
           <PrintSheetButton />
+          {canManageBranches && (
+            <RegenerateQrButton branchId={branch.id} branchName={branch.name} />
+          )}
         </div>
       </Card>
 

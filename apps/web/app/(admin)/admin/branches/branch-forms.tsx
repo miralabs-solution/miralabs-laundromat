@@ -2,6 +2,7 @@
 
 import imageCompression from 'browser-image-compression';
 import {
+  Bell,
   Crosshair,
   ImagePlus,
   Loader2,
@@ -708,7 +709,7 @@ function BranchFormDialog({
               </div>
             </FormSection>
 
-            <FormSection icon={QrCode} title={t.branches.sectionAlerts}>
+            <FormSection icon={Bell} title={t.branches.sectionAlerts}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor={`${idPrefix}-telegram`}>
@@ -805,7 +806,13 @@ export function AddFirstBranchButton() {
   );
 }
 
-function RegenerateQrButton({ branch }: { branch: Branch }) {
+export function RegenerateQrButton({
+  branchId,
+  branchName,
+}: {
+  branchId: string;
+  branchName: string;
+}) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
   const [qrPending, setQrPending] = useState(false);
@@ -813,7 +820,7 @@ function RegenerateQrButton({ branch }: { branch: Branch }) {
   const handleRegenerateQr = async () => {
     setQrPending(true);
     try {
-      const res = await regenerateBranchQrAction(branch.id);
+      const res = await regenerateBranchQrAction(branchId);
       if (res.error) {
         toast.error(res.error);
       } else {
@@ -838,8 +845,8 @@ function RegenerateQrButton({ branch }: { branch: Branch }) {
       destructive
       title={
         isTh
-          ? `สร้าง QR เช็กอินใหม่สำหรับ "${branch.name}" ใช่หรือไม่?`
-          : `Regenerate Check-In QR for "${branch.name}"?`
+          ? `สร้าง QR เช็กอินใหม่สำหรับ "${branchName}" ใช่หรือไม่?`
+          : `Regenerate Check-In QR for "${branchName}"?`
       }
       description={
         isTh
@@ -853,7 +860,7 @@ function RegenerateQrButton({ branch }: { branch: Branch }) {
       trigger={
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={qrPending}
           aria-busy={qrPending}
@@ -949,19 +956,16 @@ export function BranchCard({
             {t.branches.printQrSheet}
           </Link>
           {canEdit && (
-            <>
-              <BranchFormDialog
-                branch={branch}
-                photoUrl={photoUrl}
-                trigger={
-                  <Button variant="outline" size="sm">
-                    <Pencil className="size-4" strokeWidth={2} aria-hidden />
-                    {t.common.edit}
-                  </Button>
-                }
-              />
-              <RegenerateQrButton branch={branch} />
-            </>
+            <BranchFormDialog
+              branch={branch}
+              photoUrl={photoUrl}
+              trigger={
+                <Button variant="outline" size="sm">
+                  <Pencil className="size-4" strokeWidth={2} aria-hidden />
+                  {t.common.edit}
+                </Button>
+              }
+            />
           )}
         </div>
       </div>
