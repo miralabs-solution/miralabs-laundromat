@@ -7,7 +7,8 @@ import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import {
-  GenerateInviteForm,
+  GenerateInviteButton,
+  InviteFirstStaffButton,
   MemberBranchAssigner,
   StaffAccountControls,
 } from './team-forms';
@@ -38,12 +39,33 @@ export default async function TeamPage() {
     technician: t.common.technician,
   };
 
+  const ROLE_ORDER = ['owner', 'manager', 'technician', 'maid'] as const;
+  const roleGroups: Array<{ key: string; label: string; items: typeof members }> = [];
+  for (const role of ROLE_ORDER) {
+    const items = members
+      .filter((m) => m.role === role)
+      .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+    if (items.length > 0) {
+      roleGroups.push({ key: role, label: roleLabels[role] ?? role, items });
+    }
+  }
+  // A role outside the known four would otherwise be counted but never rendered.
+  const knownRoles = new Set<string>(ROLE_ORDER);
+  const otherMembers = members.filter((m) => !knownRoles.has(m.role));
+  if (otherMembers.length > 0) {
+    roleGroups.push({ key: '__other__', label: t.nav.team, items: otherMembers });
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-caption font-semibold text-primary-strong">{t.nav.team}</p>
-        <h1 className="mt-1 text-title text-foreground">{t.team.title}</h1>
-        <p className="mt-1 text-supporting text-muted-foreground">{t.team.subtitle}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-caption font-semibold text-primary-strong">{t.nav.team}</p>
+          <h1 className="mt-1 text-title text-foreground">{t.team.title}</h1>
+          <p className="mt-1 text-supporting text-muted-foreground">{t.team.subtitle}</p>
+        </div>
+
+        {!forbidden && branches.length > 0 && <GenerateInviteButton branches={branches} />}
       </div>
 
       {forbidden ? (
@@ -75,13 +97,18 @@ export default async function TeamPage() {
                 {t.branches.title}
               </Link>
             </Card>
-          ) : (
-            <GenerateInviteForm branches={branches} />
-          )}
+          ) : null}
 
           <Card>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
+                {members.length > 0 && (
+                  <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+                    {members.length} {t.team.memberCount}
+                  </span>
+                )}
+              </div>
               <p className="text-caption text-muted-foreground">
                 {t.team.tapBranchesHint}
               </p>
@@ -94,10 +121,24 @@ export default async function TeamPage() {
                   : membersResult.error.message}
               </Alert>
             ) : members.length === 0 ? (
-              <p className="mt-3 text-supporting text-muted-foreground">{t.team.noMembers}</p>
+              <div className="mt-3">
+                <p className="text-supporting text-muted-foreground">{t.team.noMembers}</p>
+                {branches.length > 0 && <InviteFirstStaffButton branches={branches} />}
+              </div>
             ) : (
-              <div className="mt-4 divide-y divide-border">
-                {members.map((member) => (
+              <div className="mt-4 space-y-5">
+                {roleGroups.map((group) => (
+                  <section key={group.key}>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-border pb-1.5">
+                      <h3 className="text-caption font-semibold tracking-wide text-primary-strong uppercase">
+                        {group.label}
+                      </h3>
+                      <span className="text-caption text-muted-foreground">
+                        {group.items.length} {t.team.memberCount}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-border">
+                {group.items.map((member) => (
                   <div
                     key={member.userId}
                     className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -175,6 +216,9 @@ export default async function TeamPage() {
                       })()
                     )}
                   </div>
+                ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             )}

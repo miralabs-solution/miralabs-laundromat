@@ -5,23 +5,18 @@ import { AdminLoadingRegion } from '../_components/admin-loading-region';
 export default function TeamLoading() {
   return (
     <AdminLoadingRegion>
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-4 w-72" />
-      </div>
-
-      <Card className="space-y-4">
-        <Skeleton className="h-6 w-48" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-md" />
-          ))}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-72" />
         </div>
-      </Card>
+        <Skeleton className="h-12 w-40 rounded-md" />
+      </div>
 
       <Card className="space-y-3">
         <Skeleton className="h-6 w-44" />
+        <Skeleton className="h-4 w-24" />
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center justify-between py-3">
             <div className="space-y-1.5">
