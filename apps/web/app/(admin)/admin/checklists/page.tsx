@@ -5,7 +5,12 @@ import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { ChecklistTemplateRow, CreateChecklistForm } from './checklist-forms';
+import {
+  AddChecklistItemButton,
+  AddFirstChecklistItemButton,
+  ChecklistGroupHeading,
+  ChecklistTemplateRow,
+} from './checklist-forms';
 
 export default async function ChecklistsPage() {
   const [ctx, { locale, t }] = await Promise.all([
@@ -22,16 +27,45 @@ export default async function ChecklistsPage() {
 
   const branches = branchesResult.isOk() ? branchesResult.value : [];
   const templates = templatesResult.isOk() ? templatesResult.value : [];
-  const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  const groups: Array<{ key: string; label: string; items: typeof templates }> = [];
+  const allBranchesItems = templates
+    .filter((tpl) => !tpl.branchId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  if (allBranchesItems.length > 0) {
+    groups.push({ key: '__all__', label: t.common.allBranches, items: allBranchesItems });
+  }
+  for (const branch of branches) {
+    const items = templates
+      .filter((tpl) => tpl.branchId === branch.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (items.length > 0) {
+      groups.push({ key: branch.id, label: branch.name, items });
+    }
+  }
+  // Templates pointing at a branch this account cannot list would otherwise vanish
+  // from the groups while still being counted, so they get a group of their own.
+  const branchIds = new Set(branches.map((b) => b.id));
+  const orphanItems = templates
+    .filter((tpl) => tpl.branchId && !branchIds.has(tpl.branchId))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  if (orphanItems.length > 0) {
+    groups.push({ key: '__other__', label: t.common.branch, items: orphanItems });
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-caption font-semibold text-primary-strong">{t.nav.checklists}</p>
-        <h1 className="mt-1 text-title text-foreground">{t.checklists.title}</h1>
-        <p className="mt-1 text-supporting text-muted-foreground">
-          {t.checklists.subtitle}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-caption font-semibold text-primary-strong">{t.nav.checklists}</p>
+          <h1 className="mt-1 text-title text-foreground">{t.checklists.title}</h1>
+          <p className="mt-1 text-supporting text-muted-foreground">
+            {t.checklists.subtitle}
+          </p>
+        </div>
+
+        {canManageChecklists && branches.length > 0 && (
+          <AddChecklistItemButton branches={branches} />
+        )}
       </div>
 
       {!canManageChecklists ? (
@@ -61,12 +95,17 @@ export default async function ChecklistsPage() {
             {t.branches.title}
           </Link>
         </Card>
-      ) : (
-        <CreateChecklistForm branches={branches} />
-      )}
+      ) : null}
 
       <Card>
-        <h2 className="text-section text-foreground">{t.checklists.listTitle}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-section text-foreground">{t.checklists.listTitle}</h2>
+          {templates.length > 0 && (
+            <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+              {templates.length} {t.checklists.itemCount}
+            </span>
+          )}
+        </div>
         {templatesResult.isErr() ? (
           <Alert tone="error" className="mt-4">
             {isTh
@@ -74,22 +113,27 @@ export default async function ChecklistsPage() {
               : templatesResult.error.message}
           </Alert>
         ) : templates.length === 0 ? (
-          <p className="mt-3 text-supporting text-muted-foreground">
-            {t.checklists.noItems}
-          </p>
+          <div className="mt-3">
+            <p className="text-supporting text-muted-foreground">{t.checklists.noItems}</p>
+            {canManageChecklists && branches.length > 0 && (
+              <AddFirstChecklistItemButton branches={branches} />
+            )}
+          </div>
         ) : (
-          <div className="mt-4 divide-y divide-border">
-            {templates.map((tpl) => (
-              <ChecklistTemplateRow
-                key={tpl.id}
-                template={tpl}
-                branchLabel={
-                  tpl.branchId
-                    ? branchNameById.get(tpl.branchId) ?? t.common.branch
-                    : t.common.allBranches
-                }
-                canEdit={canManageChecklists}
-              />
+          <div className="mt-4 space-y-5">
+            {groups.map((group) => (
+              <section key={group.key}>
+                <ChecklistGroupHeading label={group.label} count={group.items.length} />
+                <div className="divide-y divide-border">
+                  {group.items.map((tpl) => (
+                    <ChecklistTemplateRow
+                      key={tpl.id}
+                      template={tpl}
+                      canEdit={canManageChecklists}
+                    />
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}

@@ -1,14 +1,23 @@
 'use client';
 
-import { Camera, Loader2, Plus, Trash2 } from 'lucide-react';
-import { useActionState, useEffect, useState, useTransition } from 'react';
+import { Camera, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react';
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { ChecklistTemplate } from '@laundro/mod-ops';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -29,7 +38,174 @@ const INITIAL_STATE: ActionState = {};
 /** Radix Select forbids an empty item value, so "all branches" needs a sentinel. */
 const ALL_BRANCHES_VALUE = '__all__';
 
-export function CreateChecklistForm({
+function FieldLabel({
+  htmlFor,
+  children,
+}: {
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block text-supporting font-semibold text-foreground"
+    >
+      {children}
+    </label>
+  );
+}
+
+function ChecklistFormDialog({
+  branches,
+  defaultBranchId,
+  trigger,
+}: {
+  branches: Branch[];
+  defaultBranchId?: string;
+  trigger: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const [state, dispatch, isPending] = useActionState(
+    createChecklistTemplateAction,
+    INITIAL_STATE
+  );
+
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [branchId, setBranchId] = useState(defaultBranchId ?? '');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [requiresPhoto, setRequiresPhoto] = useState(false);
+  const handledStateRef = useRef<ActionState | null>(null);
+
+  const resetForm = useCallback(() => {
+    setTitle('');
+    setBranchId(defaultBranchId ?? '');
+    setSortOrder('0');
+    setRequiresPhoto(false);
+  }, [defaultBranchId]);
+
+  useEffect(() => {
+    if (handledStateRef.current === state) return;
+    handledStateRef.current = state;
+
+    if (state.error) toast.error(state.error);
+    if (!state.success) return;
+
+    toast.success(state.success);
+    resetForm();
+    setOpen(false);
+  }, [state, resetForm]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isPending) return;
+    if (!nextOpen) resetForm();
+    setOpen(nextOpen);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent closeLabel={t.common.cancel}>
+        <DialogHeader>
+          <DialogTitle>{t.checklists.addTitle}</DialogTitle>
+          <DialogDescription>{t.checklists.addDialogDesc}</DialogDescription>
+        </DialogHeader>
+
+        <form action={dispatch} className="contents">
+          <DialogBody className="space-y-4">
+            <div>
+              <FieldLabel htmlFor="tpl-title">{t.checklists.itemLabel} *</FieldLabel>
+              <Input
+                id="tpl-title"
+                name="title"
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={t.checklists.itemPlaceholder}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <FieldLabel htmlFor="tpl-branch">{t.common.branch}</FieldLabel>
+                <input type="hidden" name="branchId" value={branchId} />
+                <Select
+                  value={branchId || ALL_BRANCHES_VALUE}
+                  onValueChange={(value) =>
+                    setBranchId(value === ALL_BRANCHES_VALUE ? '' : value)
+                  }
+                >
+                  <SelectTrigger id="tpl-branch">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_BRANCHES_VALUE}>{t.common.allBranches}</SelectItem>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="tpl-order">{t.checklists.sortOrder}</FieldLabel>
+                <Input
+                  id="tpl-order"
+                  name="sortOrder"
+                  type="number"
+                  min={0}
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <label
+              htmlFor="tpl-photo"
+              className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md border border-border px-3"
+            >
+              <input
+                id="tpl-photo"
+                name="requiresPhoto"
+                type="checkbox"
+                checked={requiresPhoto}
+                onChange={(e) => setRequiresPhoto(e.target.checked)}
+                className="size-5 rounded border-input accent-primary"
+              />
+              <span className="text-body text-foreground">{t.checklists.requiresPhoto}</span>
+            </label>
+
+            {state.error && <Alert tone="error">{state.error}</Alert>}
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={isPending}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button type="submit" disabled={isPending} aria-busy={isPending}>
+              {isPending ? (
+                <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+              ) : (
+                <Plus className="size-5" strokeWidth={2} aria-hidden />
+              )}
+              {isPending ? t.common.saving : t.checklists.addButton}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AddChecklistItemButton({
   branches,
   defaultBranchId,
 }: {
@@ -37,133 +213,61 @@ export function CreateChecklistForm({
   defaultBranchId?: string;
 }) {
   const { t } = useI18n();
-  const [state, dispatch, isPending] = useActionState(
-    createChecklistTemplateAction,
-    INITIAL_STATE
-  );
-  const [title, setTitle] = useState('');
-  const [branchId, setBranchId] = useState(defaultBranchId ?? '');
-  const [sortOrder, setSortOrder] = useState('0');
-  const [requiresPhoto, setRequiresPhoto] = useState(false);
-
-  useEffect(() => {
-    if (state.error) {
-      toast.error(state.error);
-    }
-    if (state.success) {
-      setTitle('');
-      setSortOrder('0');
-      setRequiresPhoto(false);
-      toast.success(state.success);
-    }
-  }, [state]);
-
   return (
-    <Card>
-      <h2 className="text-section text-foreground">{t.checklists.addTitle}</h2>
+    <ChecklistFormDialog
+      branches={branches}
+      defaultBranchId={defaultBranchId}
+      trigger={
+        <Button>
+          <Plus className="size-4" strokeWidth={2} aria-hidden />
+          {t.checklists.addButton}
+        </Button>
+      }
+    />
+  );
+}
 
-      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="sm:col-span-2">
-          <label
-            htmlFor="tpl-title"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.checklists.itemLabel} *
-          </label>
-          <Input
-            id="tpl-title"
-            name="title"
-            type="text"
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t.checklists.itemPlaceholder}
-          />
-        </div>
+export function AddFirstChecklistItemButton({ branches }: { branches: Branch[] }) {
+  const { t } = useI18n();
+  return (
+    <ChecklistFormDialog
+      branches={branches}
+      trigger={
+        <Button variant="outline" size="sm" className="mt-3">
+          <Plus className="size-4" strokeWidth={2} aria-hidden />
+          {t.checklists.addFirstItem}
+        </Button>
+      }
+    />
+  );
+}
 
-        <div>
-          <label
-            htmlFor="tpl-branch"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.common.branch}
-          </label>
-          <input type="hidden" name="branchId" value={branchId} />
-          <Select
-            value={branchId || ALL_BRANCHES_VALUE}
-            onValueChange={(value) =>
-              setBranchId(value === ALL_BRANCHES_VALUE ? '' : value)
-            }
-          >
-            <SelectTrigger id="tpl-branch">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_BRANCHES_VALUE}>{t.common.allBranches}</SelectItem>
-              {branches.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="tpl-order"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.checklists.sortOrder}
-          </label>
-          <Input
-            id="tpl-order"
-            name="sortOrder"
-            type="number"
-            min={0}
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
-          />
-        </div>
-
-        <label
-          htmlFor="tpl-photo"
-          className="flex min-h-[44px] cursor-pointer items-center gap-3 sm:col-span-2"
-        >
-          <input
-            id="tpl-photo"
-            name="requiresPhoto"
-            type="checkbox"
-            checked={requiresPhoto}
-            onChange={(e) => setRequiresPhoto(e.target.checked)}
-            className="size-5 rounded border-input accent-primary"
-          />
-          <span className="text-body text-foreground">{t.checklists.requiresPhoto}</span>
-        </label>
-
-        <div className="flex flex-col items-end justify-end gap-2 sm:col-span-2">
-          {state.error && <Alert tone="error" className="w-full">{state.error}</Alert>}
-          <Button type="submit" disabled={isPending} aria-busy={isPending} className="w-full sm:w-auto">
-            {isPending ? (
-              <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
-            ) : (
-              <Plus className="size-5" strokeWidth={2} aria-hidden />
-            )}
-            {isPending ? t.common.saving : t.checklists.addButton}
-          </Button>
-        </div>
-      </form>
-    </Card>
+export function ChecklistGroupHeading({
+  label,
+  count,
+}: {
+  label: string;
+  count: number;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border pb-1.5">
+      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
+        <ListChecks className="size-4" strokeWidth={2} aria-hidden />
+        {label}
+      </h3>
+      <span className="text-caption text-muted-foreground">
+        {count} {t.checklists.itemCount}
+      </span>
+    </div>
   );
 }
 
 export function ChecklistTemplateRow({
   template,
-  branchLabel,
   canEdit = true,
 }: {
   template: ChecklistTemplate;
-  branchLabel: string;
   canEdit?: boolean;
 }) {
   const { locale, t } = useI18n();
@@ -224,7 +328,11 @@ export function ChecklistTemplateRow({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 py-3.5 ${
+        template.isActive ? '' : 'opacity-70'
+      }`}
+    >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-caption tabular-nums text-muted-foreground">
@@ -246,9 +354,11 @@ export function ChecklistTemplateRow({
             </span>
           )}
         </div>
-        <p className="mt-0.5 text-caption text-muted-foreground">
-          {t.common.branch}: {branchLabel}
-        </p>
+        {!template.isActive && (
+          <p className="mt-0.5 text-caption font-semibold text-muted-foreground">
+            {t.checklists.inactiveLabel}
+          </p>
+        )}
       </div>
 
       {canEdit && (
