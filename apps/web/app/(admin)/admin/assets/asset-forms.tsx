@@ -1,7 +1,16 @@
 'use client';
 
-import { Loader2, Pencil, QrCode, Trash2, X } from 'lucide-react';
-import { useActionState, useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Boxes,
+  Loader2,
+  Pencil,
+  Plus,
+  QrCode,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
+import { useActionState, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Asset, AssetCategory } from '@laundro/mod-asset';
 import type { Branch } from '@laundro/mod-org';
@@ -10,6 +19,16 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -36,50 +55,46 @@ function formatDateInput(value: Date | null): string {
   return new Date(value).toISOString().slice(0, 10);
 }
 
-export function CreateAssetForm({
-  branches,
-  defaultBranchId,
+function FieldLabel({
+  htmlFor,
+  children,
 }: {
-  branches: Branch[];
-  defaultBranchId?: string;
+  htmlFor: string;
+  children: React.ReactNode;
 }) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block text-supporting font-semibold text-foreground"
+    >
+      {children}
+    </label>
+  );
+}
+
+function FormSection({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: typeof Boxes;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
+        <Icon className="size-4" strokeWidth={2} aria-hidden />
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function useCategoryLabels(): Record<AssetCategory, string> {
   const { t } = useI18n();
-  const [state, dispatch, isPending] = useActionState(createAssetAction, INITIAL_STATE);
-
-  const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? '');
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState<AssetCategory>('washer');
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [serialNo, setSerialNo] = useState('');
-  const [warrantyUntil, setWarrantyUntil] = useState('');
-  const [vendorContact, setVendorContact] = useState('');
-  const [status, setStatus] = useState('active');
-
-  useEffect(() => {
-    setBranchId(defaultBranchId ?? branches[0]?.id ?? '');
-  }, [defaultBranchId, branches]);
-
-  useEffect(() => {
-    if (state.error) {
-      toast.error(state.error);
-    }
-    if (state.success) {
-      setCode('');
-      setName('');
-      setCategory('washer');
-      setBrand('');
-      setModel('');
-      setSerialNo('');
-      setWarrantyUntil('');
-      setVendorContact('');
-      setStatus('active');
-      toast.success(state.success);
-    }
-  }, [state]);
-
-  const categoryLabels: Record<AssetCategory, string> = {
+  return {
     washer: t.assets.categories.washer,
     dryer: t.assets.categories.dryer,
     coin_changer: t.assets.categories.coin_changer,
@@ -87,253 +102,13 @@ export function CreateAssetForm({
     cctv: t.assets.categories.cctv,
     other: t.assets.categories.other,
   };
-
-  return (
-    <Card>
-      <h2 className="text-section text-foreground">{t.assets.addAssetTitle}</h2>
-
-      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <label
-            htmlFor="asset-branch"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.common.branch} *
-          </label>
-          <Select
-            name="branchId"
-            required
-            value={branchId}
-            onValueChange={setBranchId}
-          >
-            <SelectTrigger id="asset-branch">
-              <SelectValue placeholder={t.common.branch} />
-            </SelectTrigger>
-            <SelectContent>
-              {branches.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-code"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.code} *
-          </label>
-          <Input
-            id="asset-code"
-            name="code"
-            type="text"
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder={t.assets.codePlaceholder}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-name"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.name} *
-          </label>
-          <Input
-            id="asset-name"
-            name="name"
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t.assets.namePlaceholder}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-category"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.category} *
-          </label>
-          <Select
-            name="category"
-            value={category}
-            onValueChange={(value) => setCategory(value as AssetCategory)}
-          >
-            <SelectTrigger id="asset-category">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(categoryLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-brand"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.brand}
-          </label>
-          <Input
-            id="asset-brand"
-            name="brand"
-            type="text"
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-            placeholder="Speed Queen"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-model"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.model}
-          </label>
-          <Input
-            id="asset-model"
-            name="model"
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="SFNNCASP"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-serial"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.serialNo}
-          </label>
-          <Input
-            id="asset-serial"
-            name="serialNo"
-            type="text"
-            value={serialNo}
-            onChange={(e) => setSerialNo(e.target.value)}
-            placeholder="SN-2026-001"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-warranty"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.warrantyUntil}
-          </label>
-          <Input
-            id="asset-warranty"
-            name="warrantyUntil"
-            type="date"
-            value={warrantyUntil}
-            onChange={(e) => setWarrantyUntil(e.target.value)}
-          />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label
-            htmlFor="asset-vendor"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.vendorContact}
-          </label>
-          <Input
-            id="asset-vendor"
-            name="vendorContact"
-            type="text"
-            value={vendorContact}
-            onChange={(e) => setVendorContact(e.target.value)}
-            placeholder="08x-xxx-1234"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="asset-status"
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.common.status}
-          </label>
-          <Select name="status" value={status} onValueChange={setStatus}>
-            <SelectTrigger id="asset-status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">{t.assets.statuses.active}</SelectItem>
-              <SelectItem value="maintenance">{t.assets.statuses.under_repair}</SelectItem>
-              <SelectItem value="retired">{t.assets.statuses.retired}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col justify-end gap-2">
-          {state.error && <Alert tone="error">{state.error}</Alert>}
-          <Button
-            type="submit"
-            disabled={isPending}
-            aria-busy={isPending}
-            className="w-full"
-          >
-            {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
-            {isPending ? t.common.saving : t.assets.addAssetButton}
-          </Button>
-        </div>
-      </form>
-    </Card>
-  );
 }
 
-function AssetEditForm({
-  asset,
-  categoryLabels,
-  onSuccess,
-}: {
-  asset: Asset;
-  categoryLabels: Record<AssetCategory, string>;
-  onSuccess: () => void;
-}) {
+function AssetDangerZone({ asset }: { asset: Asset }) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const [state, dispatch, isPending] = useActionState(updateAssetAction, INITIAL_STATE);
   const [qrPending, setQrPending] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
-
-  const [code, setCode] = useState(asset.code);
-  const [name, setName] = useState(asset.name);
-  const [category, setCategory] = useState<AssetCategory>(asset.category);
-  const [status, setStatus] = useState<string>(asset.status);
-  const [brand, setBrand] = useState(asset.brand ?? '');
-  const [model, setModel] = useState(asset.model ?? '');
-  const [serialNo, setSerialNo] = useState(asset.serialNo ?? '');
-  const [warrantyUntil, setWarrantyUntil] = useState(formatDateInput(asset.warrantyUntil));
-  const [vendorContact, setVendorContact] = useState(asset.vendorContact ?? '');
-
-  useEffect(() => {
-    if (state.error) {
-      toast.error(state.error);
-    }
-    if (state.success) {
-      toast.success(state.success);
-      onSuccess();
-    }
-  }, [state, onSuccess]);
 
   const handleRegenerateQr = async () => {
     setQrPending(true);
@@ -377,194 +152,17 @@ function AssetEditForm({
         );
       }
     } catch {
-      toast.error(
-        isTh ? 'ไม่สามารถลบเครื่องได้ กรุณาลองอีกครั้ง' : 'Failed to delete asset.'
-      );
+      toast.error(isTh ? 'ไม่สามารถลบเครื่องได้ กรุณาลองอีกครั้ง' : 'Failed to delete asset.');
     } finally {
       setDeletePending(false);
     }
   };
 
-  const idPrefix = `asset-${asset.id}`;
-
   return (
-    <div className="mt-5 border-t border-border pt-5">
-      <form action={dispatch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <input type="hidden" name="assetId" value={asset.id} />
+    <FormSection icon={AlertTriangle} title={t.assets.sectionDanger}>
+      <p className="text-caption text-muted-foreground">{t.assets.dangerHint}</p>
 
-        <div>
-          <label
-            htmlFor={`${idPrefix}-code`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.code}
-          </label>
-          <Input
-            id={`${idPrefix}-code`}
-            name="code"
-            type="text"
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-name`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.name}
-          </label>
-          <Input
-            id={`${idPrefix}-name`}
-            name="name"
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-category`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.category}
-          </label>
-          <Select
-            name="category"
-            value={category}
-            onValueChange={(value) => setCategory(value as AssetCategory)}
-          >
-            <SelectTrigger id={`${idPrefix}-category`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(categoryLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-status`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.common.status}
-          </label>
-          <Select name="status" value={status} onValueChange={setStatus}>
-            <SelectTrigger id={`${idPrefix}-status`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">{t.assets.statuses.active}</SelectItem>
-              <SelectItem value="maintenance">{t.assets.statuses.under_repair}</SelectItem>
-              <SelectItem value="retired">{t.assets.statuses.retired}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-brand`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.brand}
-          </label>
-          <Input
-            id={`${idPrefix}-brand`}
-            name="brand"
-            type="text"
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-model`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.model}
-          </label>
-          <Input
-            id={`${idPrefix}-model`}
-            name="model"
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-serial`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.serialNo}
-          </label>
-          <Input
-            id={`${idPrefix}-serial`}
-            name="serialNo"
-            type="text"
-            value={serialNo}
-            onChange={(e) => setSerialNo(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-warranty`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.warrantyUntil}
-          </label>
-          <Input
-            id={`${idPrefix}-warranty`}
-            name="warrantyUntil"
-            type="date"
-            value={warrantyUntil}
-            onChange={(e) => setWarrantyUntil(e.target.value)}
-          />
-        </div>
-
-        <div className="sm:col-span-3">
-          <label
-            htmlFor={`${idPrefix}-vendor`}
-            className="mb-1.5 block text-supporting font-semibold text-foreground"
-          >
-            {t.assets.vendorContact}
-          </label>
-          <Input
-            id={`${idPrefix}-vendor`}
-            name="vendorContact"
-            type="text"
-            value={vendorContact}
-            onChange={(e) => setVendorContact(e.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-col justify-end gap-2">
-          {state.error && <Alert tone="error">{state.error}</Alert>}
-          <Button
-            type="submit"
-            disabled={isPending}
-            aria-busy={isPending}
-            className="w-full"
-          >
-            {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
-            {isPending ? t.common.saving : t.branches.saveChanges}
-          </Button>
-        </div>
-      </form>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      <div className="flex flex-wrap gap-2">
         <ConfirmDialog
           destructive
           title={
@@ -601,9 +199,7 @@ function AssetEditForm({
 
         <ConfirmDialog
           destructive
-          title={
-            isTh ? `ลบเครื่อง ${asset.code} ใช่หรือไม่?` : `Delete asset ${asset.code}?`
-          }
+          title={isTh ? `ลบเครื่อง ${asset.code} ใช่หรือไม่?` : `Delete asset ${asset.code}?`}
           description={
             isTh
               ? 'การลบเครื่องออกจากทะเบียนจะไม่สามารถย้อนกลับได้ และ QR เดิมของเครื่องนี้จะใช้งานไม่ได้'
@@ -632,6 +228,331 @@ function AssetEditForm({
           }
         />
       </div>
+    </FormSection>
+  );
+}
+
+function AssetFormDialog({
+  asset,
+  branches,
+  defaultBranchId,
+  trigger,
+}: {
+  /** Omit to register a new asset. */
+  asset?: Asset;
+  branches: Branch[];
+  defaultBranchId?: string;
+  trigger: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const isEdit = Boolean(asset);
+  const categoryLabels = useCategoryLabels();
+
+  const [open, setOpen] = useState(false);
+  const [state, dispatch, isPending] = useActionState(
+    isEdit ? updateAssetAction : createAssetAction,
+    INITIAL_STATE
+  );
+
+  const fallbackBranchId = defaultBranchId ?? branches[0]?.id ?? '';
+
+  const [branchId, setBranchId] = useState(fallbackBranchId);
+  const [code, setCode] = useState(asset?.code ?? '');
+  const [name, setName] = useState(asset?.name ?? '');
+  const [category, setCategory] = useState<AssetCategory>(asset?.category ?? 'washer');
+  const [status, setStatus] = useState<string>(asset?.status ?? 'active');
+  const [brand, setBrand] = useState(asset?.brand ?? '');
+  const [model, setModel] = useState(asset?.model ?? '');
+  const [serialNo, setSerialNo] = useState(asset?.serialNo ?? '');
+  const [warrantyUntil, setWarrantyUntil] = useState(
+    asset ? formatDateInput(asset.warrantyUntil) : ''
+  );
+  const [vendorContact, setVendorContact] = useState(asset?.vendorContact ?? '');
+
+  const handledStateRef = useRef<ActionState | null>(null);
+  const idPrefix = isEdit ? `asset-${asset?.id}` : 'asset-new';
+
+  useEffect(() => {
+    if (!isEdit) setBranchId(fallbackBranchId);
+  }, [isEdit, fallbackBranchId]);
+
+  const resetForm = useCallback(() => {
+    setBranchId(fallbackBranchId);
+    setCode(asset?.code ?? '');
+    setName(asset?.name ?? '');
+    setCategory(asset?.category ?? 'washer');
+    setStatus(asset?.status ?? 'active');
+    setBrand(asset?.brand ?? '');
+    setModel(asset?.model ?? '');
+    setSerialNo(asset?.serialNo ?? '');
+    setWarrantyUntil(asset ? formatDateInput(asset.warrantyUntil) : '');
+    setVendorContact(asset?.vendorContact ?? '');
+  }, [asset, fallbackBranchId]);
+
+  useEffect(() => {
+    if (handledStateRef.current === state) return;
+    handledStateRef.current = state;
+
+    if (state.error) toast.error(state.error);
+    if (!state.success) return;
+
+    toast.success(state.success);
+    resetForm();
+    setOpen(false);
+  }, [state, resetForm]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isPending) return;
+    if (!nextOpen) resetForm();
+    setOpen(nextOpen);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-w-2xl" closeLabel={t.common.cancel}>
+        <DialogHeader>
+          <DialogTitle>
+            {isEdit ? t.assets.editAssetTitle : t.assets.addAssetTitle}
+          </DialogTitle>
+          <DialogDescription>
+            {isEdit ? t.assets.editAssetDialogDesc : t.assets.addAssetDialogDesc}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form action={dispatch} className="contents">
+          {isEdit && asset && <input type="hidden" name="assetId" value={asset.id} />}
+
+          <DialogBody className="space-y-7">
+            <FormSection icon={Boxes} title={t.assets.sectionIdentity}>
+              {!isEdit && (
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-branch`}>{t.common.branch} *</FieldLabel>
+                  <Select name="branchId" required value={branchId} onValueChange={setBranchId}>
+                    <SelectTrigger id={`${idPrefix}-branch`}>
+                      <SelectValue placeholder={t.common.branch} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-code`}>{t.assets.code} *</FieldLabel>
+                  <Input
+                    id={`${idPrefix}-code`}
+                    name="code"
+                    type="text"
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder={t.assets.codePlaceholder}
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-name`}>{t.assets.name} *</FieldLabel>
+                  <Input
+                    id={`${idPrefix}-name`}
+                    name="name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t.assets.namePlaceholder}
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-category`}>{t.assets.category} *</FieldLabel>
+                  <Select
+                    name="category"
+                    value={category}
+                    onValueChange={(value) => setCategory(value as AssetCategory)}
+                  >
+                    <SelectTrigger id={`${idPrefix}-category`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(categoryLabels).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-status`}>{t.common.status}</FieldLabel>
+                  <Select name="status" value={status} onValueChange={setStatus}>
+                    <SelectTrigger id={`${idPrefix}-status`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">{t.assets.statuses.active}</SelectItem>
+                      <SelectItem value="maintenance">{t.assets.statuses.under_repair}</SelectItem>
+                      <SelectItem value="retired">{t.assets.statuses.retired}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </FormSection>
+
+            <FormSection icon={Wrench} title={t.assets.sectionSpec}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-brand`}>{t.assets.brand}</FieldLabel>
+                  <Input
+                    id={`${idPrefix}-brand`}
+                    name="brand"
+                    type="text"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="Speed Queen"
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-model`}>{t.assets.model}</FieldLabel>
+                  <Input
+                    id={`${idPrefix}-model`}
+                    name="model"
+                    type="text"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="SFNNCASP"
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-serial`}>{t.assets.serialNo}</FieldLabel>
+                  <Input
+                    id={`${idPrefix}-serial`}
+                    name="serialNo"
+                    type="text"
+                    value={serialNo}
+                    onChange={(e) => setSerialNo(e.target.value)}
+                    placeholder="SN-2026-001"
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor={`${idPrefix}-warranty`}>
+                    {t.assets.warrantyUntil}
+                  </FieldLabel>
+                  <Input
+                    id={`${idPrefix}-warranty`}
+                    name="warrantyUntil"
+                    type="date"
+                    value={warrantyUntil}
+                    onChange={(e) => setWarrantyUntil(e.target.value)}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <FieldLabel htmlFor={`${idPrefix}-vendor`}>
+                    {t.assets.vendorContact}
+                  </FieldLabel>
+                  <Input
+                    id={`${idPrefix}-vendor`}
+                    name="vendorContact"
+                    type="text"
+                    value={vendorContact}
+                    onChange={(e) => setVendorContact(e.target.value)}
+                    placeholder="08x-xxx-1234"
+                  />
+                </div>
+              </div>
+            </FormSection>
+
+            {isEdit && asset && <AssetDangerZone asset={asset} />}
+
+            {state.error && <Alert tone="error">{state.error}</Alert>}
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={isPending}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button type="submit" disabled={isPending} aria-busy={isPending}>
+              {isPending && (
+                <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+              )}
+              {isPending
+                ? t.common.saving
+                : isEdit
+                  ? t.branches.saveChanges
+                  : t.assets.addAssetButton}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AddAssetButton({
+  branches,
+  defaultBranchId,
+}: {
+  branches: Branch[];
+  defaultBranchId?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <AssetFormDialog
+      branches={branches}
+      defaultBranchId={defaultBranchId}
+      trigger={
+        <Button>
+          <Plus className="size-4" strokeWidth={2} aria-hidden />
+          {t.assets.addAssetButton}
+        </Button>
+      }
+    />
+  );
+}
+
+export function AddFirstAssetButton({
+  branches,
+  defaultBranchId,
+}: {
+  branches: Branch[];
+  defaultBranchId?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <AssetFormDialog
+      branches={branches}
+      defaultBranchId={defaultBranchId}
+      trigger={
+        <Button className="mt-4">
+          <Plus className="size-4" strokeWidth={2} aria-hidden />
+          {t.assets.addFirstAsset}
+        </Button>
+      }
+    />
+  );
+}
+
+function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 flex-1 truncate text-right text-foreground">{children}</dd>
     </div>
   );
 }
@@ -639,90 +560,67 @@ function AssetEditForm({
 export function AssetCard({
   asset,
   branchName,
+  branches,
   canEdit = true,
 }: {
   asset: Asset;
   branchName: string;
+  branches: Branch[];
   canEdit?: boolean;
 }) {
   const { locale, t } = useI18n();
-  const [editing, setEditing] = useState(false);
-  const closeEdit = useCallback(() => setEditing(false), []);
+  const categoryLabels = useCategoryLabels();
 
-  const categoryLabels: Record<AssetCategory, string> = {
-    washer: t.assets.categories.washer,
-    dryer: t.assets.categories.dryer,
-    coin_changer: t.assets.categories.coin_changer,
-    vending: t.assets.categories.vending,
-    cctv: t.assets.categories.cctv,
-    other: t.assets.categories.other,
-  };
+  const warrantyExpired =
+    asset.warrantyUntil !== null && new Date(asset.warrantyUntil).getTime() < Date.now();
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="rounded-md bg-muted px-2.5 py-0.5 font-mono text-caption font-semibold text-foreground">
-              {asset.code}
-            </span>
-            <h3 className="text-section text-foreground">{asset.name}</h3>
-            <StatusBadge status={getAssetStatusMeta(asset.status, locale)} />
-          </div>
-
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
-            <span>
-              {t.common.branch}: {branchName}
-            </span>
-            <span>
-              {t.assets.category}: {categoryLabels[asset.category]}
-            </span>
-            {(asset.brand || asset.model) && (
-              <span>
-                {t.assets.model}: {[asset.brand, asset.model].filter(Boolean).join(' ')}
-              </span>
-            )}
-            {asset.serialNo && <span>S/N: {asset.serialNo}</span>}
-            {asset.warrantyUntil && (
-              <span>
-                {t.assets.warrantyUntil}: {formatDate(asset.warrantyUntil, locale)}
-              </span>
-            )}
-            {asset.vendorContact && (
-              <span>
-                {t.assets.vendorContact}: {asset.vendorContact}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {canEdit && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setEditing((v) => !v)}
-          >
-            {editing ? (
-              <>
-                <X className="size-4" strokeWidth={2} aria-hidden />
-                {t.common.cancel}
-              </>
-            ) : (
-              <>
-                <Pencil className="size-4" strokeWidth={2} aria-hidden />
-                {t.common.edit}
-              </>
-            )}
-          </Button>
-        )}
+    <Card className="flex h-full flex-col">
+      <div className="flex items-start justify-between gap-3">
+        <span className="rounded-md bg-muted px-2.5 py-0.5 font-mono text-caption font-semibold text-foreground">
+          {asset.code}
+        </span>
+        <StatusBadge status={getAssetStatusMeta(asset.status, locale)} />
       </div>
 
-      {canEdit && editing && (
-        <AssetEditForm
-          asset={asset}
-          categoryLabels={categoryLabels}
-          onSuccess={closeEdit}
-        />
+      <h3 className="mt-2.5 text-section text-foreground">{asset.name}</h3>
+      <p className="mt-0.5 text-caption text-muted-foreground">
+        {categoryLabels[asset.category]} · {branchName}
+      </p>
+
+      <dl className="mt-3 flex-1 space-y-1 text-caption">
+        {(asset.brand || asset.model) && (
+          <MetaRow label={t.assets.model}>
+            {[asset.brand, asset.model].filter(Boolean).join(' ')}
+          </MetaRow>
+        )}
+        {asset.serialNo && <MetaRow label="S/N">{asset.serialNo}</MetaRow>}
+        {asset.warrantyUntil && (
+          <MetaRow label={t.assets.warrantyUntil}>
+            <span className={warrantyExpired ? 'text-error' : undefined}>
+              {formatDate(asset.warrantyUntil, locale)}
+              {warrantyExpired ? ` · ${t.assets.warrantyExpired}` : ''}
+            </span>
+          </MetaRow>
+        )}
+        {asset.vendorContact && (
+          <MetaRow label={t.assets.vendorContact}>{asset.vendorContact}</MetaRow>
+        )}
+      </dl>
+
+      {canEdit && (
+        <div className="mt-4 border-t border-border pt-3">
+          <AssetFormDialog
+            asset={asset}
+            branches={branches}
+            trigger={
+              <Button variant="outline" size="sm" className="w-full">
+                <Pencil className="size-4" strokeWidth={2} aria-hidden />
+                {t.common.edit}
+              </Button>
+            }
+          />
+        </div>
       )}
     </Card>
   );

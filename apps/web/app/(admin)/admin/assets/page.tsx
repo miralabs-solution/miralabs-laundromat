@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { AssetCard, CreateAssetForm } from './asset-forms';
+import { AddAssetButton, AddFirstAssetButton, AssetCard } from './asset-forms';
 
 export default async function AssetsPage({
   searchParams,
@@ -43,15 +43,25 @@ export default async function AssetsPage({
           <p className="mt-1 text-supporting text-muted-foreground">{t.assets.subtitle}</p>
         </div>
 
-        {selectedBranch && (
-          <Link
-            href={`/admin/branches/${selectedBranch.id}/qr-print`}
-            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
-          >
-            <Printer className="size-4" strokeWidth={2} aria-hidden />
-            {t.assets.printBranchQr} ({selectedBranch.name})
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {assetsResult.isOk() && assets.length > 0 && (
+            <span className="rounded-full bg-muted px-3 py-1 text-caption font-semibold text-muted-foreground">
+              {assets.length} {t.assets.assetCount}
+            </span>
+          )}
+          {selectedBranch && (
+            <Link
+              href={`/admin/branches/${selectedBranch.id}/qr-print`}
+              className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+            >
+              <Printer className="size-4" strokeWidth={2} aria-hidden />
+              {t.assets.printBranchQr} ({selectedBranch.name})
+            </Link>
+          )}
+          {canManageAssets && branches.length > 0 && (
+            <AddAssetButton branches={branches} defaultBranchId={branchId} />
+          )}
+        </div>
       </div>
 
       {branchesResult.isErr() ? (
@@ -107,9 +117,7 @@ export default async function AssetsPage({
             ))}
           </nav>
 
-          {canManageAssets ? (
-            <CreateAssetForm branches={branches} defaultBranchId={branchId} />
-          ) : (
+          {!canManageAssets && (
             <Alert
               tone="info"
               title={isTh ? 'โหมดดูข้อมูลอย่างเดียว' : 'Read-only view'}
@@ -127,20 +135,26 @@ export default async function AssetsPage({
                 : assetsResult.error.message}
             </Alert>
           ) : (
-            <section className="space-y-4">
+            <section>
               {assets.length === 0 ? (
                 <Card className="border-dashed text-center">
                   <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
+                  {canManageAssets && (
+                    <AddFirstAssetButton branches={branches} defaultBranchId={branchId} />
+                  )}
                 </Card>
               ) : (
-                assets.map((asset) => (
-                  <AssetCard
-                    key={asset.id}
-                    asset={asset}
-                    branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
-                    canEdit={canManageAssets}
-                  />
-                ))
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {assets.map((asset) => (
+                    <AssetCard
+                      key={asset.id}
+                      asset={asset}
+                      branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
+                      branches={branches}
+                      canEdit={canManageAssets}
+                    />
+                  ))}
+                </div>
               )}
             </section>
           )}
