@@ -2,12 +2,13 @@
 
 import {
   Building2,
-  CalendarClock,
+  // CalendarClock,
   CalendarOff,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  History,
   Loader2,
   Lock,
   LogIn,
@@ -16,7 +17,7 @@ import {
   MoreVertical,
   QrCode,
   RefreshCw,
-  Sparkles,
+  // Sparkles,
   Trash2,
   User,
   Wallet,
@@ -84,7 +85,7 @@ function computeDistanceMeters(
   lat1: number,
   lng1: number,
   lat2: number,
-  lng2: number
+  lng2: number,
 ): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const earthRadiusMeters = 6_371_000;
@@ -116,7 +117,11 @@ function formatFileSizeKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function formatWorkedDuration(checkInAtIso: string, nowMs: number, isTh: boolean): {
+function formatWorkedDuration(
+  checkInAtIso: string,
+  nowMs: number,
+  isTh: boolean,
+): {
   human: string;
   hoursDecimal: string;
 } {
@@ -131,7 +136,10 @@ function formatWorkedDuration(checkInAtIso: string, nowMs: number, isTh: boolean
   return { human, hoursDecimal };
 }
 
-async function uploadCompressedBlob(blob: Blob, branchId: string): Promise<string> {
+async function uploadCompressedBlob(
+  blob: Blob,
+  branchId: string,
+): Promise<string> {
   const form = new FormData();
   form.append('file', blob, 'photo.webp');
   form.append('branchId', branchId);
@@ -172,15 +180,19 @@ export function MaidHomeClient({
     return branches[0]?.id ?? '';
   }, [branches, defaultBranchId]);
 
-  const [checkInOpen, setCheckInOpen] = useState(Boolean(initialQrToken) && !activeShift);
+  const [checkInOpen, setCheckInOpen] = useState(
+    Boolean(initialQrToken) && !activeShift,
+  );
   const [checkOutOpen, setCheckOutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
-  const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
-    null
-  );
+  const [coords, setCoords] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [photoSizeBytes, setPhotoSizeBytes] = useState<number | null>(null);
@@ -198,7 +210,7 @@ export function MaidHomeClient({
 
   const selectedBranch = useMemo(
     () => branches.find((b) => b.id === selectedBranchId) ?? null,
-    [branches, selectedBranchId]
+    [branches, selectedBranchId],
   );
 
   const distanceToBranch = useMemo(() => {
@@ -207,7 +219,7 @@ export function MaidHomeClient({
       selectedBranch.lat,
       selectedBranch.lng,
       coords.lat,
-      coords.lng
+      coords.lng,
     );
   }, [coords, selectedBranch]);
 
@@ -246,7 +258,9 @@ export function MaidHomeClient({
         lng: loc.longitude,
         accuracy: loc.accuracyMeters,
       });
-      toast.success(isTh ? 'อ่านพิกัด GPS เรียบร้อยแล้ว' : 'GPS location captured.');
+      toast.success(
+        isTh ? 'อ่านพิกัด GPS เรียบร้อยแล้ว' : 'GPS location captured.',
+      );
     } catch (err) {
       const msg = isAppError(err)
         ? err.message
@@ -262,11 +276,19 @@ export function MaidHomeClient({
 
   const handleCapturePhoto = async () => {
     setFormError(null);
-    setBusyStep(isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…');
+    setBusyStep(
+      isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…',
+    );
     try {
-      const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
+      const captured = await device.captureCompressedPhoto({
+        maxWidth: 1280,
+        quality: 0.75,
+      });
       const targetBranchId = selectedBranchId || defaultBranchId || 'general';
-      const uploadedKey = await uploadCompressedBlob(captured.blob, targetBranchId);
+      const uploadedKey = await uploadCompressedBlob(
+        captured.blob,
+        targetBranchId,
+      );
 
       if (photoPreview) {
         URL.revokeObjectURL(photoPreview);
@@ -277,7 +299,7 @@ export function MaidHomeClient({
       toast.success(
         isTh
           ? `อัปโหลดรูปแล้ว (${formatFileSizeKb(captured.blob.size)})`
-          : `Photo uploaded (${formatFileSizeKb(captured.blob.size)}).`
+          : `Photo uploaded (${formatFileSizeKb(captured.blob.size)}).`,
       );
     } catch (err) {
       const msg =
@@ -315,12 +337,18 @@ export function MaidHomeClient({
       return;
     }
     if (!coords) {
-      const msg = isTh ? 'กรุณายืนยันพิกัด GPS ก่อน' : 'Please capture your GPS location first.';
+      const msg = isTh
+        ? 'กรุณายืนยันพิกัด GPS ก่อน'
+        : 'Please capture your GPS location first.';
       setFormError(msg);
       toast.error(msg);
       return;
     }
-    if (isWithinGeofence === false && !overrideReason.trim() && selectedBranch) {
+    if (
+      isWithinGeofence === false &&
+      !overrideReason.trim() &&
+      selectedBranch
+    ) {
       const msg = isTh
         ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อน`
         : `You are ${distanceToBranch}m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters}m). Verify your branch or enter a GPS exception note.`;
@@ -345,7 +373,9 @@ export function MaidHomeClient({
         lat: coords.lat,
         lng: coords.lng,
         photoKey,
-        ...(overrideReason.trim() ? { overrideReason: overrideReason.trim() } : {}),
+        ...(overrideReason.trim()
+          ? { overrideReason: overrideReason.trim() }
+          : {}),
       });
       if (res.error) {
         setFormError(res.error);
@@ -354,7 +384,7 @@ export function MaidHomeClient({
         toast.success(
           isTh
             ? `ลงเวลาเข้างานสาขา "${selectedBranch?.name ?? ''}" สำเร็จ`
-            : (res.success ?? 'Checked in successfully.')
+            : (res.success ?? 'Checked in successfully.'),
         );
         setCheckInOpen(false);
         setQrToken('');
@@ -382,7 +412,9 @@ export function MaidHomeClient({
       if (res.error) {
         toast.error(res.error);
       } else {
-        toast.success(isTh ? 'ลงเวลาออกงานเรียบร้อยแล้ว' : 'Checked out successfully.');
+        toast.success(
+          isTh ? 'ลงเวลาออกงานเรียบร้อยแล้ว' : 'Checked out successfully.',
+        );
         setCheckOutOpen(false);
         router.refresh();
       }
@@ -395,20 +427,22 @@ export function MaidHomeClient({
     toast.info(
       isTh
         ? `${featureName} — กำลังพัฒนา เร็วๆ นี้`
-        : `${featureName} — Coming soon.`
+        : `${featureName} — Coming soon.`,
     );
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-4">
+    <div className='mx-auto max-w-lg space-y-4'>
       {/* 1. Top Status Card + ⋮ Menu */}
       <Card>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-supporting font-semibold text-primary-strong">
-              {displayName ? `${t.maid.greeting}, ${displayName}` : t.common.staffAppName}
+        <div className='flex items-start justify-between gap-2'>
+          <div className='min-w-0 flex-1'>
+            <p className='truncate text-supporting font-semibold text-primary-strong'>
+              {displayName
+                ? `${t.maid.greeting}, ${displayName}`
+                : t.common.staffAppName}
             </p>
-            <h1 className="mt-1 text-title text-foreground">
+            <h1 className='mt-1 text-title text-foreground'>
               {activeShift ? t.maid.shiftStatusOn : t.maid.shiftStatusOff}
             </h1>
           </div>
@@ -416,50 +450,86 @@ export function MaidHomeClient({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                type="button"
-                variant="ghost"
-                size="icon"
+                type='button'
+                variant='ghost'
+                size='icon'
                 aria-label={isTh ? 'เปิดเมนูเพิ่มเติม' : 'Open more menu'}
               >
-                <MoreVertical className="size-5 text-muted-foreground" strokeWidth={2} aria-hidden />
+                <MoreVertical
+                  className='size-5 text-muted-foreground'
+                  strokeWidth={2}
+                  aria-hidden
+                />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align='end'>
               <DropdownMenuLabel>
                 {isTh ? 'เมนูพนักงาน' : 'Staff Menu'}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
-                <User className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+                <User
+                  className='size-4 text-muted-foreground'
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{isTh ? 'ข้อมูลส่วนตัว' : 'Profile'}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => handleComingSoon(isTh ? 'แจ้งลา' : 'Leave Request')}
+                onSelect={() =>
+                  handleComingSoon(isTh ? 'ประวัติการทำงาน' : 'Work History')
+                }
               >
-                <CalendarOff className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+                <History
+                  className='size-4 text-muted-foreground'
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <span>{isTh ? 'ประวัติการทำงาน' : 'Work History'}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  handleComingSoon(isTh ? 'แจ้งลา' : 'Leave Request')
+                }
+              >
+                <CalendarOff
+                  className='size-4 text-muted-foreground'
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{isTh ? 'แจ้งลา' : 'Leave Request'}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => handleComingSoon(isTh ? 'การเงิน' : 'Finance & Wages')}
+                onSelect={() =>
+                  handleComingSoon(isTh ? 'การเงิน' : 'Finance & Wages')
+                }
               >
-                <Wallet className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+                <Wallet
+                  className='size-4 text-muted-foreground'
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{isTh ? 'การเงิน' : 'Finance'}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className='mt-3 flex flex-wrap items-center gap-2'>
           <StatusBadge
-            status={getShiftStatusMeta(activeShift ? 'on_shift' : 'pending', locale)}
+            status={getShiftStatusMeta(
+              activeShift ? 'on_shift' : 'pending',
+              locale,
+            )}
           />
           {activeShift ? (
-            <span className="text-caption text-muted-foreground tabular-nums">
+            <span className='text-caption text-muted-foreground tabular-nums'>
               {activeShift.branchName} • {t.maid.checkedInAt}{' '}
-              {formatTime(activeShift.checkInAtIso, locale)} ({activeShift.distanceMeters} ม.)
+              {formatTime(activeShift.checkInAtIso, locale)} (
+              {activeShift.distanceMeters} ม.)
             </span>
           ) : (
-            <span className="text-caption text-muted-foreground">
+            <span className='text-caption text-muted-foreground'>
               {branches.length > 0
                 ? isTh
                   ? `ดูแล ${branches.length} สาขา • แตะปุ่มด้านล่างเพื่อเช็คอิน`
@@ -475,47 +545,47 @@ export function MaidHomeClient({
       {/* 2. Primary Full-Width Check-In / Check-Out Action Bar */}
       {activeShift ? (
         <Button
-          type="button"
-          variant="secondary"
-          size="lg"
+          type='button'
+          variant='secondary'
+          size='lg'
           onClick={() => setCheckOutOpen(true)}
-          className="w-full"
+          className='w-full'
         >
-          <LogOut className="size-5" strokeWidth={2} aria-hidden />
+          <LogOut className='size-5' strokeWidth={2} aria-hidden />
           {isTh ? 'เช็คเอาท์ออกงาน' : 'Check Out'}
         </Button>
       ) : (
         <Button
-          type="button"
-          variant="default"
-          size="lg"
+          type='button'
+          variant='default'
+          size='lg'
           onClick={() => {
             setFormError(null);
             setCheckInOpen(true);
           }}
-          className="w-full"
+          className='w-full'
         >
-          <LogIn className="size-5" strokeWidth={2} aria-hidden />
+          <LogIn className='size-5' strokeWidth={2} aria-hidden />
           {isTh ? 'เช็คอินเข้างาน' : 'Check In'}
         </Button>
       )}
 
       {/* 3. 2x2 Menu Cards Grid (Locked until checked in) */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <div className='grid grid-cols-2 gap-3 sm:gap-4'>
         {/* Card 1: Shift Report / Checklist */}
         {activeShift ? (
           <Link
-            href="/maid/checklist"
-            className="group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            href='/maid/checklist'
+            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-ice/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className="flex size-12 items-center justify-center rounded-lg bg-ice text-primary-strong">
-              <ClipboardCheck className="size-6" strokeWidth={2} aria-hidden />
+            <span className='flex size-12 items-center justify-center rounded-lg bg-ice text-primary-strong'>
+              <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
-              <p className="text-supporting font-semibold text-foreground">
+              <p className='text-supporting font-semibold text-foreground'>
                 {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
               </p>
-              <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">
+              <p className='mt-0.5 text-caption text-muted-foreground tabular-nums'>
                 {isTh
                   ? `${activeShift.checklistCount} รายการตรวจ`
                   : `${activeShift.checklistCount} checklist items`}
@@ -524,20 +594,20 @@ export function MaidHomeClient({
           </Link>
         ) : (
           <div
-            aria-disabled="true"
-            className="relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70"
+            aria-disabled='true'
+            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
           >
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
+              <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-              <ClipboardCheck className="size-6" strokeWidth={2} aria-hidden />
+            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+              <ClipboardCheck className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
-              <p className="text-supporting font-semibold text-muted-foreground">
+              <p className='text-supporting font-semibold text-muted-foreground'>
                 {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
               </p>
-              <p className="mt-0.5 text-caption text-muted-foreground">
+              <p className='mt-0.5 text-caption text-muted-foreground'>
                 {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
@@ -547,37 +617,37 @@ export function MaidHomeClient({
         {/* Card 2: Report Shop / Machine Issue */}
         {activeShift ? (
           <Link
-            href="/maid/report"
-            className="group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            href='/maid/report'
+            className='group flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-paper p-4 text-center transition-colors duration-150 hover:border-primary hover:bg-warning-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
           >
-            <span className="flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning">
-              <Wrench className="size-6" strokeWidth={2} aria-hidden />
+            <span className='flex size-12 items-center justify-center rounded-lg bg-warning-soft text-warning'>
+              <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
-              <p className="text-supporting font-semibold text-foreground">
+              <p className='text-supporting font-semibold text-foreground'>
                 {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
               </p>
-              <p className="mt-0.5 text-caption text-muted-foreground">
+              <p className='mt-0.5 text-caption text-muted-foreground'>
                 {isTh ? 'สแกน QR / แจ้งซ่อม' : 'Scan QR / Ticket'}
               </p>
             </div>
           </Link>
         ) : (
           <div
-            aria-disabled="true"
-            className="relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70"
+            aria-disabled='true'
+            className='relative flex min-h-[140px] cursor-not-allowed select-none flex-col items-center justify-center gap-2.5 rounded-lg border border-border bg-muted/60 p-4 text-center opacity-70'
           >
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
+            <span className='absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral'>
+              <Lock className='size-3.5' strokeWidth={2} aria-hidden />
             </span>
-            <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-              <Wrench className="size-6" strokeWidth={2} aria-hidden />
+            <span className='flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral'>
+              <Wrench className='size-6' strokeWidth={2} aria-hidden />
             </span>
             <div>
-              <p className="text-supporting font-semibold text-muted-foreground">
+              <p className='text-supporting font-semibold text-muted-foreground'>
                 {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
               </p>
-              <p className="mt-0.5 text-caption text-muted-foreground">
+              <p className='mt-0.5 text-caption text-muted-foreground'>
                 {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
@@ -585,7 +655,7 @@ export function MaidHomeClient({
         )}
 
         {/* Card 3: TBA Placeholder */}
-        <button
+        {/* <button
           type="button"
           disabled={!activeShift}
           onClick={() => handleComingSoon(isTh ? 'ตารางกะงาน' : 'Shift Schedule')}
@@ -609,10 +679,10 @@ export function MaidHomeClient({
               {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
             </p>
           </div>
-        </button>
+        </button> */}
 
         {/* Card 4: TBA Placeholder */}
-        <button
+        {/* <button
           type="button"
           disabled={!activeShift}
           onClick={() => handleComingSoon(isTh ? 'ฟีเจอร์เพิ่มเติม' : 'More Features')}
@@ -636,14 +706,16 @@ export function MaidHomeClient({
               {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
             </p>
           </div>
-        </button>
+        </button> */}
       </div>
 
       {/* Dialog 1: Check-In Modal */}
       <Dialog open={checkInOpen} onOpenChange={setCheckInOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>{isTh ? 'เช็คอินเข้างาน' : 'Shift Check-In'}</DialogTitle>
+            <DialogTitle>
+              {isTh ? 'เช็คอินเข้างาน' : 'Shift Check-In'}
+            </DialogTitle>
             <DialogDescription>
               {isTh
                 ? 'เลือกสาขาที่เข้างาน ยืนยันพิกัด GPS และถ่ายรูปหน้างานเพื่อเริ่มกะ'
@@ -651,11 +723,11 @@ export function MaidHomeClient({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="space-y-5">
+          <DialogBody className='space-y-5'>
             {/* Step 1: Branch Select (Primary) + Optional QR Scan */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-supporting font-semibold text-foreground">
+            <div className='space-y-3'>
+              <div className='flex items-center justify-between gap-2'>
+                <span className='text-supporting font-semibold text-foreground'>
                   1. {isTh ? 'เลือกสาขาที่เข้างาน' : 'Select Branch'}
                 </span>
                 {qrToken ? (
@@ -678,12 +750,12 @@ export function MaidHomeClient({
               </div>
 
               {branches.length > 0 && (
-                <div className="space-y-1.5">
+                <div className='space-y-1.5'>
                   <label
-                    htmlFor="maid-branch-select"
-                    className="flex items-center gap-1.5 text-caption font-semibold text-muted-foreground"
+                    htmlFor='maid-branch-select'
+                    className='flex items-center gap-1.5 text-caption font-semibold text-muted-foreground'
                   >
-                    <Building2 className="size-4" strokeWidth={2} aria-hidden />
+                    <Building2 className='size-4' strokeWidth={2} aria-hidden />
                     {isTh
                       ? `สาขาที่คุณดูแล (${branches.length} สาขา)`
                       : `Assigned Branch (${branches.length})`}
@@ -695,9 +767,11 @@ export function MaidHomeClient({
                       setFormError(null);
                     }}
                   >
-                    <SelectTrigger id="maid-branch-select">
+                    <SelectTrigger id='maid-branch-select'>
                       <SelectValue
-                        placeholder={isTh ? 'เลือกสาขาที่เข้างาน' : 'Select branch'}
+                        placeholder={
+                          isTh ? 'เลือกสาขาที่เข้างาน' : 'Select branch'
+                        }
                       />
                     </SelectTrigger>
                     <SelectContent>
@@ -709,8 +783,10 @@ export function MaidHomeClient({
                     </SelectContent>
                   </Select>
                   {selectedBranch && (
-                    <p className="text-caption text-muted-foreground tabular-nums">
-                      {selectedBranch.address ? `${selectedBranch.address} • ` : ''}
+                    <p className='text-caption text-muted-foreground tabular-nums'>
+                      {selectedBranch.address
+                        ? `${selectedBranch.address} • `
+                        : ''}
                       {isTh
                         ? `รัศมีเช็กอิน ±${selectedBranch.checkinRadiusMeters} ม.`
                         : `Allowed radius ±${selectedBranch.checkinRadiusMeters} m`}
@@ -719,16 +795,16 @@ export function MaidHomeClient({
                 </div>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className='flex items-center gap-2'>
                 <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
+                  type='button'
+                  variant='secondary'
+                  size='sm'
                   disabled={Boolean(busyStep)}
                   onClick={handleScanQr}
-                  className="flex-1"
+                  className='flex-1'
                 >
-                  <QrCode className="size-4" strokeWidth={2} aria-hidden />
+                  <QrCode className='size-4' strokeWidth={2} aria-hidden />
                   {qrToken
                     ? isTh
                       ? 'สแกน QR สาขาใหม่'
@@ -739,9 +815,9 @@ export function MaidHomeClient({
                 </Button>
                 {qrToken && (
                   <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
+                    type='button'
+                    variant='outline'
+                    size='sm'
                     disabled={Boolean(busyStep)}
                     onClick={() => setQrToken('')}
                   >
@@ -752,9 +828,9 @@ export function MaidHomeClient({
             </div>
 
             {/* Step 2: GPS Cross-Check */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-supporting font-semibold text-foreground">
+            <div className='space-y-2'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <span className='text-supporting font-semibold text-foreground'>
                   2. {isTh ? 'ยืนยันพิกัด GPS' : 'GPS Verification'}
                 </span>
                 {coords && isWithinGeofence !== null ? (
@@ -789,14 +865,14 @@ export function MaidHomeClient({
               </div>
 
               <Button
-                type="button"
-                variant="outline"
-                size="lg"
+                type='button'
+                variant='outline'
+                size='lg'
                 disabled={Boolean(busyStep)}
                 onClick={handleGetLocation}
-                className="w-full"
+                className='w-full'
               >
-                <MapPin className="size-5" strokeWidth={2} aria-hidden />
+                <MapPin className='size-5' strokeWidth={2} aria-hidden />
                 {coords
                   ? `${isTh ? 'อัปเดตพิกัด GPS' : 'Refresh GPS'} (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`
                   : isTh
@@ -805,14 +881,14 @@ export function MaidHomeClient({
               </Button>
 
               {coords && selectedBranch && (
-                <div className="space-y-2">
-                  <p className="text-caption text-muted-foreground tabular-nums">
+                <div className='space-y-2'>
+                  <p className='text-caption text-muted-foreground tabular-nums'>
                     {isTh
                       ? `ความแม่นยำ ±${coords.accuracy} ม. • ห่างจาก "${selectedBranch.name}" ${distanceToBranch} ม. (อนุญาต ±${selectedBranch.checkinRadiusMeters} ม.)`
                       : `Accuracy ±${coords.accuracy}m • Distance from "${selectedBranch.name}": ${distanceToBranch}m (allowed ±${selectedBranch.checkinRadiusMeters}m)`}
                   </p>
                   {isWithinGeofence === false && (
-                    <Alert tone="warning">
+                    <Alert tone='warning'>
                       {isTh
                         ? `พิกัดห่างจากสาขา "${selectedBranch.name}" เกินระยะ (±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุด้านล่าง`
                         : `Location is outside "${selectedBranch.name}" (±${selectedBranch.checkinRadiusMeters}m). Check branch selection or enter a note below.`}
@@ -823,10 +899,11 @@ export function MaidHomeClient({
             </div>
 
             {/* Step 3: Selfie Photo */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-supporting font-semibold text-foreground">
-                  3. {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Check-In Selfie Photo'}
+            <div className='space-y-2'>
+              <div className='flex items-center justify-between gap-2'>
+                <span className='text-supporting font-semibold text-foreground'>
+                  3.{' '}
+                  {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Check-In Selfie Photo'}
                 </span>
                 {photoKey && (
                   <StatusBadge
@@ -839,7 +916,7 @@ export function MaidHomeClient({
                 )}
               </div>
 
-              <p className="text-caption text-muted-foreground">
+              <p className='text-caption text-muted-foreground'>
                 {isTh
                   ? 'ย่อขนาดอัตโนมัติไม่เกิน 200 KB (WebP) สามารถถ่ายใหม่หรือลบรูปได้'
                   : 'Auto-compressed to max 200 KB (WebP). You can retake or remove.'}
@@ -847,50 +924,62 @@ export function MaidHomeClient({
 
               {!photoPreview ? (
                 <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
+                  type='button'
+                  variant='outline'
+                  size='lg'
                   disabled={Boolean(busyStep)}
                   onClick={handleCapturePhoto}
-                  className="w-full"
+                  className='w-full'
                 >
-                  <Camera className="size-5" strokeWidth={2} aria-hidden />
+                  <Camera className='size-5' strokeWidth={2} aria-hidden />
                   {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Take Check-In Photo'}
                 </Button>
               ) : (
-                <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                  <div className="flex items-center justify-center bg-muted p-2">
+                <div className='overflow-hidden rounded-lg border border-border bg-muted'>
+                  <div className='flex items-center justify-center bg-muted p-2'>
                     <img
                       src={photoPreview}
-                      alt={isTh ? 'ตัวอย่างรูปเช็กอินหน้างาน' : 'Check-in photo preview'}
-                      className="max-h-64 w-full rounded-md object-contain"
+                      alt={
+                        isTh
+                          ? 'ตัวอย่างรูปเช็กอินหน้างาน'
+                          : 'Check-in photo preview'
+                      }
+                      className='max-h-64 w-full rounded-md object-contain'
                     />
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-paper px-3 py-2">
-                    <span className="text-caption text-muted-foreground tabular-nums">
+                  <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border bg-paper px-3 py-2'>
+                    <span className='text-caption text-muted-foreground tabular-nums'>
                       {photoSizeBytes
                         ? `${formatFileSizeKb(photoSizeBytes)} / 200 KB`
                         : 'WebP'}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className='flex items-center gap-2'>
                       <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
+                        type='button'
+                        variant='outline'
+                        size='sm'
                         disabled={Boolean(busyStep)}
                         onClick={handleCapturePhoto}
                       >
-                        <RefreshCw className="size-4" strokeWidth={2} aria-hidden />
+                        <RefreshCw
+                          className='size-4'
+                          strokeWidth={2}
+                          aria-hidden
+                        />
                         {isTh ? 'ถ่ายใหม่' : 'Retake'}
                       </Button>
                       <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
+                        type='button'
+                        variant='destructive'
+                        size='sm'
                         disabled={Boolean(busyStep)}
                         onClick={handleRemovePhoto}
                       >
-                        <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+                        <Trash2
+                          className='size-4'
+                          strokeWidth={2}
+                          aria-hidden
+                        />
                         {isTh ? 'ลบรูป' : 'Remove'}
                       </Button>
                     </div>
@@ -902,8 +991,8 @@ export function MaidHomeClient({
             {/* Optional Exception Reason */}
             <div>
               <label
-                htmlFor="override-reason"
-                className="mb-1.5 block text-supporting font-semibold text-foreground"
+                htmlFor='override-reason'
+                className='mb-1.5 block text-supporting font-semibold text-foreground'
               >
                 {isWithinGeofence === false
                   ? isTh
@@ -914,8 +1003,8 @@ export function MaidHomeClient({
                     : 'GPS Exception Note (Optional)'}
               </label>
               <Input
-                id="override-reason"
-                type="text"
+                id='override-reason'
+                type='text'
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
                 placeholder={
@@ -926,30 +1015,34 @@ export function MaidHomeClient({
               />
             </div>
 
-            {formError && <Alert tone="error">{formError}</Alert>}
+            {formError && <Alert tone='error'>{formError}</Alert>}
           </DialogBody>
 
           <DialogFooter>
             <Button
-              type="button"
-              variant="outline"
-              size="sm"
+              type='button'
+              variant='outline'
+              size='sm'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckInOpen(false)}
             >
               {t.common.cancel}
             </Button>
             <Button
-              type="button"
-              size="default"
+              type='button'
+              size='default'
               disabled={Boolean(busyStep)}
               aria-busy={Boolean(busyStep)}
               onClick={handleCheckIn}
             >
               {busyStep ? (
-                <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+                <Loader2
+                  className='size-5 animate-spin'
+                  strokeWidth={2}
+                  aria-hidden
+                />
               ) : (
-                <CheckCircle2 className="size-5" strokeWidth={2} aria-hidden />
+                <CheckCircle2 className='size-5' strokeWidth={2} aria-hidden />
               )}
               {busyStep ?? (isTh ? 'ยืนยันลงเวลาเข้างาน' : 'Confirm Check-In')}
             </Button>
@@ -962,7 +1055,9 @@ export function MaidHomeClient({
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
             <DialogTitle>
-              {isTh ? 'ยืนยันการเช็คเอาท์ใช่หรือไม่' : 'Confirm Shift Check-Out?'}
+              {isTh
+                ? 'ยืนยันการเช็คเอาท์ใช่หรือไม่'
+                : 'Confirm Shift Check-Out?'}
             </DialogTitle>
             <DialogDescription>
               {isTh
@@ -971,57 +1066,77 @@ export function MaidHomeClient({
             </DialogDescription>
           </DialogHeader>
 
-          {activeShift && (() => {
-            const duration = formatWorkedDuration(activeShift.checkInAtIso, Date.now(), isTh);
-            return (
-              <DialogBody className="space-y-3">
-                <div className="rounded-md border border-border bg-background p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-supporting">
-                    <span className="text-muted-foreground">{t.common.branch}</span>
-                    <span className="font-semibold text-foreground">{activeShift.branchName}</span>
+          {activeShift &&
+            (() => {
+              const duration = formatWorkedDuration(
+                activeShift.checkInAtIso,
+                Date.now(),
+                isTh,
+              );
+              return (
+                <DialogBody className='space-y-3'>
+                  <div className='rounded-md border border-border bg-background p-4 space-y-2'>
+                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                      <span className='text-muted-foreground'>
+                        {t.common.branch}
+                      </span>
+                      <span className='font-semibold text-foreground'>
+                        {activeShift.branchName}
+                      </span>
+                    </div>
+                    <div className='flex items-center justify-between gap-2 text-supporting'>
+                      <span className='text-muted-foreground'>
+                        {t.maid.checkedInAt}
+                      </span>
+                      <span className='font-semibold text-foreground tabular-nums'>
+                        {formatTime(activeShift.checkInAtIso, locale)}
+                      </span>
+                    </div>
+                    <div className='flex items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting'>
+                      <span className='inline-flex items-center gap-1.5 text-muted-foreground'>
+                        <Clock
+                          className='size-4 text-primary-strong'
+                          strokeWidth={2}
+                          aria-hidden
+                        />
+                        {isTh ? 'เวลาทำงานทั้งหมด' : 'Total Worked Time'}
+                      </span>
+                      <span className='font-semibold text-primary-strong tabular-nums'>
+                        {duration.human} ({duration.hoursDecimal}{' '}
+                        {isTh ? 'ชม.' : 'hrs'})
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-supporting">
-                    <span className="text-muted-foreground">{t.maid.checkedInAt}</span>
-                    <span className="font-semibold text-foreground tabular-nums">
-                      {formatTime(activeShift.checkInAtIso, locale)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-supporting">
-                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                      <Clock className="size-4 text-primary-strong" strokeWidth={2} aria-hidden />
-                      {isTh ? 'เวลาทำงานทั้งหมด' : 'Total Worked Time'}
-                    </span>
-                    <span className="font-semibold text-primary-strong tabular-nums">
-                      {duration.human} ({duration.hoursDecimal} {isTh ? 'ชม.' : 'hrs'})
-                    </span>
-                  </div>
-                </div>
-              </DialogBody>
-            );
-          })()}
+                </DialogBody>
+              );
+            })()}
 
           <DialogFooter>
             <Button
-              type="button"
-              variant="outline"
-              size="sm"
+              type='button'
+              variant='outline'
+              size='sm'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckOutOpen(false)}
             >
               {t.common.cancel}
             </Button>
             <Button
-              type="button"
-              variant="default"
-              size="default"
+              type='button'
+              variant='default'
+              size='default'
               disabled={Boolean(busyStep)}
               aria-busy={Boolean(busyStep)}
               onClick={handleQuickCheckOut}
             >
               {busyStep ? (
-                <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
+                <Loader2
+                  className='size-5 animate-spin'
+                  strokeWidth={2}
+                  aria-hidden
+                />
               ) : (
-                <LogOut className="size-5" strokeWidth={2} aria-hidden />
+                <LogOut className='size-5' strokeWidth={2} aria-hidden />
               )}
               {busyStep ?? (isTh ? 'ยืนยันเช็คเอาท์' : 'Confirm Check-Out')}
             </Button>
@@ -1033,41 +1148,49 @@ export function MaidHomeClient({
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>{isTh ? 'ข้อมูลส่วนตัว' : 'Staff Profile'}</DialogTitle>
+            <DialogTitle>
+              {isTh ? 'ข้อมูลส่วนตัว' : 'Staff Profile'}
+            </DialogTitle>
             <DialogDescription>
-              {isTh ? 'รายละเอียดบัญชีและสาขาที่คุณดูแล' : 'Your account and assigned branches.'}
+              {isTh
+                ? 'รายละเอียดบัญชีและสาขาที่คุณดูแล'
+                : 'Your account and assigned branches.'}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="space-y-4">
-            <div className="rounded-md border border-border bg-background p-3.5">
-              <p className="text-caption text-muted-foreground">{t.auth.fullName}</p>
-              <p className="mt-0.5 text-body font-semibold text-foreground">
+          <DialogBody className='space-y-4'>
+            <div className='rounded-md border border-border bg-background p-3.5'>
+              <p className='text-caption text-muted-foreground'>
+                {t.auth.fullName}
+              </p>
+              <p className='mt-0.5 text-body font-semibold text-foreground'>
                 {displayName || t.common.maid}
               </p>
             </div>
 
-            <div className="space-y-2">
-              <p className="text-supporting font-semibold text-foreground">
+            <div className='space-y-2'>
+              <p className='text-supporting font-semibold text-foreground'>
                 {isTh
                   ? `สาขาที่ได้รับมอบหมาย (${branches.length})`
                   : `Assigned Branches (${branches.length})`}
               </p>
               {branches.length === 0 ? (
-                <p className="text-supporting text-muted-foreground">
-                  {isTh ? 'ยังไม่มีสาขาที่ได้รับมอบหมาย' : 'No branches assigned yet.'}
+                <p className='text-supporting text-muted-foreground'>
+                  {isTh
+                    ? 'ยังไม่มีสาขาที่ได้รับมอบหมาย'
+                    : 'No branches assigned yet.'}
                 </p>
               ) : (
-                <ul className="space-y-2">
+                <ul className='space-y-2'>
                   {branches.map((branch) => (
                     <li
                       key={branch.id}
-                      className="rounded-md border border-border bg-paper p-3"
+                      className='rounded-md border border-border bg-paper p-3'
                     >
-                      <p className="text-supporting font-semibold text-foreground">
+                      <p className='text-supporting font-semibold text-foreground'>
                         {branch.name}
                       </p>
-                      <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">
+                      <p className='mt-0.5 text-caption text-muted-foreground tabular-nums'>
                         {branch.address ? `${branch.address} • ` : ''}
                         {isTh
                           ? `รัศมีเช็กอิน ±${branch.checkinRadiusMeters} ม.`
@@ -1081,7 +1204,12 @@ export function MaidHomeClient({
           </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => setProfileOpen(false)}>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() => setProfileOpen(false)}
+            >
               {isTh ? 'ปิด' : 'Close'}
             </Button>
           </DialogFooter>
