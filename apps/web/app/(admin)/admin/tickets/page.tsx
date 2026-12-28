@@ -14,11 +14,18 @@ export default async function AdminTicketsPage({
 }: {
   searchParams: Promise<{ status?: string; ticketId?: string }>;
 }) {
-  const [ctx, { status, ticketId }, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+  const [{ status, ticketId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (ticketId) params.set('ticketId', ticketId);
+  const nextPath = params.toString()
+    ? `/admin/tickets?${params.toString()}`
+    : '/admin/tickets';
+
+  const ctx = await requireTenantContextOrRedirect(nextPath);
   const isTh = locale === 'th';
 
   const statusTabs: Array<{ value?: TicketStatus; label: string }> = [
@@ -26,7 +33,7 @@ export default async function AdminTicketsPage({
     { value: 'open', label: t.tickets.filters.open },
     { value: 'in_progress', label: t.tickets.filters.in_progress },
     { value: 'resolved', label: t.tickets.filters.resolved },
-    { value: 'closed', label: isTh ? 'ปิดงานแล้ว' : 'Closed' },
+    { value: 'closed', label: t.tickets.filters.closed },
   ];
 
   const activeStatus =
@@ -79,7 +86,7 @@ export default async function AdminTicketsPage({
         <p className="mt-1 text-supporting text-muted-foreground">{t.tickets.subtitle}</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <nav aria-label={t.common.status} className="flex flex-wrap items-center gap-2">
         {statusTabs.map((tab) => {
           const isCurrent = activeStatus === tab.value;
           const href = tab.value
@@ -89,6 +96,7 @@ export default async function AdminTicketsPage({
             <Link
               key={tab.value ?? 'all'}
               href={href}
+              aria-current={isCurrent ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 isCurrent
                   ? 'bg-primary text-primary-foreground'
@@ -99,7 +107,7 @@ export default async function AdminTicketsPage({
             </Link>
           );
         })}
-      </div>
+      </nav>
 
       {ticketsResult.isErr() ? (
         <Alert tone="error">

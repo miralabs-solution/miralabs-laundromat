@@ -8,6 +8,7 @@ import {
   type TenantContext,
 } from '@laundro/kernel';
 import { container } from './container';
+import { buildAdminLoginRedirectUrl } from './admin-redirect';
 import { buildMaidLoginRedirectUrl } from './maid-redirect';
 
 export const SESSION_COOKIE_NAME = 'laundro_session';
@@ -150,10 +151,12 @@ export async function requireAdminContextOrThrow(): Promise<TenantContext> {
   return ctx;
 }
 
-export async function requireTenantContextOrRedirect(): Promise<TenantContext> {
+export async function requireTenantContextOrRedirect(
+  nextPath?: string
+): Promise<TenantContext> {
   const authUser = await resolveAuthenticatedUser();
   if (!authUser) {
-    redirect('/admin/login');
+    redirect(buildAdminLoginRedirectUrl(nextPath));
   }
   if (authUser.tenant?.role === 'maid') {
     redirect('/maid');

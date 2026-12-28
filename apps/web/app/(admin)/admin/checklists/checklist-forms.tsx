@@ -38,6 +38,9 @@ export function CreateChecklistForm({
   const [requiresPhoto, setRequiresPhoto] = useState(false);
 
   useEffect(() => {
+    if (state.error) {
+      toast.error(state.error);
+    }
     if (state.success) {
       setTitle('');
       setSortOrder('0');
@@ -50,17 +53,6 @@ export function CreateChecklistForm({
     <Card>
       <h2 className="text-section text-foreground">{t.checklists.addTitle}</h2>
       <p className="mt-1 text-supporting text-muted-foreground">{t.checklists.subtitle}</p>
-
-      {state.error && (
-        <Alert tone="error" className="mt-4">
-          {state.error}
-        </Alert>
-      )}
-      {state.success && (
-        <Alert tone="success" className="mt-4">
-          {state.success}
-        </Alert>
-      )}
 
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
@@ -135,8 +127,9 @@ export function CreateChecklistForm({
           <span className="text-body text-foreground">{t.checklists.requiresPhoto}</span>
         </label>
 
-        <div className="flex items-end justify-end sm:col-span-2">
-          <Button type="submit" disabled={isPending} aria-busy={isPending}>
+        <div className="flex flex-col items-end justify-end gap-2 sm:col-span-2">
+          {state.error && <Alert tone="error" className="w-full">{state.error}</Alert>}
+          <Button type="submit" disabled={isPending} aria-busy={isPending} className="w-full sm:w-auto">
             {isPending ? (
               <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
             ) : (
@@ -175,13 +168,14 @@ export function ChecklistTemplateRow({
           toast.error(res.error);
         } else {
           toast.success(
-            !template.isActive
-              ? isTh
-                ? 'เปิดใช้งานรายการเช็กลิสต์แล้ว'
-                : 'Checklist item enabled.'
-              : isTh
-                ? 'ปิดใช้งานรายการเช็กลิสต์แล้ว'
-                : 'Checklist item disabled.'
+            res.success ??
+              (!template.isActive
+                ? isTh
+                  ? 'เปิดใช้งานรายการเช็กลิสต์แล้ว'
+                  : 'Checklist item enabled.'
+                : isTh
+                  ? 'ปิดใช้งานรายการเช็กลิสต์แล้ว'
+                  : 'Checklist item disabled.')
           );
         }
       } catch {
@@ -200,7 +194,8 @@ export function ChecklistTemplateRow({
           toast.error(res.error);
         } else {
           toast.success(
-            isTh ? 'ลบรายการเช็กลิสต์เรียบร้อยแล้ว' : 'Checklist item deleted.'
+            res.success ??
+              (isTh ? 'ลบรายการเช็กลิสต์เรียบร้อยแล้ว' : 'Checklist item deleted.')
           );
         }
       } catch {
@@ -213,7 +208,7 @@ export function ChecklistTemplateRow({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-      <div>
+      <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-caption tabular-nums text-muted-foreground">
             #{template.sortOrder}
@@ -276,11 +271,11 @@ export function ChecklistTemplateRow({
           trigger={
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={busy}
               aria-busy={deleting}
-              className="text-error"
+              className="border-error/30 text-error hover:bg-error-soft hover:text-error"
             >
               {deleting ? (
                 <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />

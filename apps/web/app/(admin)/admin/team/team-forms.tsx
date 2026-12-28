@@ -51,6 +51,9 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (state.error) {
+      toast.error(state.error);
+    }
     if (state.success) {
       setDisplayName('');
       setPhone('');
@@ -82,12 +85,6 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
           ? 'ส่งลิงก์นี้ให้แม่บ้านผ่าน LINE หรือ SMS เพื่อลงทะเบียนชื่อ เบอร์โทร และรหัส PIN 4–6 หลัก (ลิงก์หมดอายุใน 72 ชั่วโมง)'
           : 'Share this link via SMS or chat. The maid opens it on their phone to register their name, phone number, and 4–6 digit PIN. Links expire in 72 hours.'}
       </p>
-
-      {state.error && (
-        <Alert tone="error" className="mt-4">
-          {state.error}
-        </Alert>
-      )}
 
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -146,7 +143,8 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
           />
         </div>
 
-        <div className="flex items-end">
+        <div className="flex flex-col justify-end gap-2">
+          {state.error && <Alert tone="error">{state.error}</Alert>}
           <Button
             type="submit"
             disabled={isPending}
@@ -173,6 +171,7 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
               type="text"
               readOnly
               value={state.inviteUrl}
+              aria-label={isTh ? 'ลิงก์เชิญพนักงาน' : 'Staff invite URL'}
               className="font-mono text-supporting"
             />
             <Button type="button" onClick={handleCopy} className="shrink-0">
@@ -220,7 +219,10 @@ export function MemberBranchAssigner({
         if (res.error) {
           toast.error(res.error);
         } else {
-          toast.success(isTh ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Branch assignment updated.');
+          toast.success(
+            res.success ??
+              (isTh ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Branch assignment updated.')
+          );
         }
       } catch {
         toast.error(
@@ -235,7 +237,7 @@ export function MemberBranchAssigner({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       {branches.map((branch) => {
         const assigned = assignedSet.has(branch.id);
         const busy = pendingBranchId === branch.id;
@@ -248,18 +250,18 @@ export function MemberBranchAssigner({
             disabled={Boolean(pendingBranchId)}
             onClick={isLastAssignedBranch ? undefined : () => performToggle(branch.id, assigned)}
             aria-pressed={assigned}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-supporting font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
               assigned
                 ? 'border-primary bg-ice text-primary-strong hover:bg-ice/80'
                 : 'border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
             {busy ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={2} aria-hidden />
+              <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
             ) : assigned ? (
-              <Check className="size-3.5" strokeWidth={2} aria-hidden />
+              <Check className="size-4" strokeWidth={2} aria-hidden />
             ) : (
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden />
+              <Plus className="size-4" strokeWidth={2} aria-hidden />
             )}
             <span>{branch.name}</span>
           </button>
@@ -322,13 +324,14 @@ export function StaffAccountControls({
           toast.error(res.error);
         } else {
           toast.success(
-            nextActive
-              ? isTh
-                ? `เปิดใช้งานบัญชี ${memberName} แล้ว`
-                : `${memberName} reactivated.`
-              : isTh
-                ? `ปิดใช้งานบัญชี ${memberName} แล้ว`
-                : `${memberName} deactivated.`
+            res.success ??
+              (nextActive
+                ? isTh
+                  ? `เปิดใช้งานบัญชี ${memberName} แล้ว`
+                  : `${memberName} reactivated.`
+                : isTh
+                  ? `ปิดใช้งานบัญชี ${memberName} แล้ว`
+                  : `${memberName} deactivated.`)
           );
         }
       } catch {
@@ -356,9 +359,10 @@ export function StaffAccountControls({
           setPinError(res.error);
         } else {
           toast.success(
-            isTh
-              ? `รีเซ็ตรหัส PIN สำหรับ ${memberName} เรียบร้อยแล้ว`
-              : `PIN reset for ${memberName}.`
+            res.success ??
+              (isTh
+                ? `รีเซ็ตรหัส PIN สำหรับ ${memberName} เรียบร้อยแล้ว`
+                : `PIN reset for ${memberName}.`)
           );
           setPinValue('');
           setPinOpen(false);
@@ -409,7 +413,7 @@ export function StaffAccountControls({
               size="sm"
               disabled={statusPending || pinPending}
               aria-busy={statusPending}
-              className="text-error hover:bg-error-soft hover:text-error"
+              className="border-error/30 text-error hover:bg-error-soft hover:text-error"
             >
               {statusPending ? (
                 <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />

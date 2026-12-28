@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import Link from 'next/link';
 import type { DocumentType } from '@laundro/mod-docs';
 import { Alert } from '@/components/ui/alert';
@@ -20,16 +20,29 @@ const VALID_DOC_TYPES = new Set<DocumentType>([
   'other',
 ]);
 
+function buildDocsHref(docType?: DocumentType, assetId?: string): string {
+  const params = new URLSearchParams();
+  if (docType) params.set('docType', docType);
+  if (assetId) params.set('assetId', assetId);
+  const qs = params.toString();
+  return qs ? `/admin/documents?${qs}` : '/admin/documents';
+}
+
 export default async function AdminDocumentsPage({
   searchParams,
 }: {
   searchParams: Promise<{ docType?: string; assetId?: string }>;
 }) {
-  const [ctx, { docType, assetId }, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+  const [{ docType, assetId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
+  const activeType =
+    docType && VALID_DOC_TYPES.has(docType as DocumentType)
+      ? (docType as DocumentType)
+      : undefined;
+
+  const ctx = await requireTenantContextOrRedirect(buildDocsHref(activeType, assetId));
   const isTh = locale === 'th';
 
   const docTypeTabs: Array<{ value?: DocumentType; label: string }> = [
@@ -41,11 +54,6 @@ export default async function AdminDocumentsPage({
     { value: 'receipt', label: t.docs.types.receipt },
     { value: 'other', label: t.docs.types.other },
   ];
-
-  const activeType =
-    docType && VALID_DOC_TYPES.has(docType as DocumentType)
-      ? (docType as DocumentType)
-      : undefined;
 
   const [branchesResult, assetsResult, docsResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -63,6 +71,7 @@ export default async function AdminDocumentsPage({
   const branches = branchesResult.isOk() ? branchesResult.value : [];
   const assets = assetsResult.isOk() ? assetsResult.value : [];
   const rawDocs = docsResult.isOk() ? docsResult.value : [];
+  const filteredAsset = assetId ? assets.find((a) => a.id === assetId) : undefined;
 
   const now = Date.now();
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -96,29 +105,44 @@ export default async function AdminDocumentsPage({
         </Alert>
       ) : (
         <>
-          {branchesResult.isErr() && (
+          {branchesResult.isErr() ? (
             <Alert tone="error">
               {isTh
                 ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
                 : branchesResult.error.message}
             </Alert>
-          )}
-
-          {canManageDocs && branches.length > 0 && (
-            <UploadDocumentForm branches={branches} assets={assets} />
+          ) : canManageDocs && branches.length === 0 ? (
+            <Card className="text-center">
+              <p className="text-body font-semibold text-foreground">
+                {t.branches.noBranchesYet}
+              </p>
+              <Link
+                href="/admin/branches"
+                className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+              >
+                {t.branches.title}
+              </Link>
+            </Card>
+          ) : (
+            canManageDocs &&
+            branches.length > 0 && (
+              <UploadDocumentForm branches={branches} assets={assets} />
+            )
           )}
 
           {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label={t.docs.docType}
+            className="flex flex-wrap items-center gap-2"
+          >
             {docTypeTabs.map((tab) => {
               const isCurrent = activeType === tab.value;
-              const href = tab.value
-                ? `/admin/documents?docType=${tab.value}`
-                : '/admin/documents';
+              const href = buildDocsHref(tab.value, assetId);
               return (
                 <Link
                   key={tab.value ?? 'all'}
                   href={href}
+                  aria-current={isCurrent ? 'page' : undefined}
                   className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                     isCurrent
                       ? 'bg-primary text-primary-foreground'
@@ -129,7 +153,21 @@ export default async function AdminDocumentsPage({
                 </Link>
               );
             })}
-          </div>
+
+            {assetId && (
+              <Link
+                href={buildDocsHref(activeType, undefined)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary bg-ice px-3.5 text-supporting font-semibold text-primary-strong hover:bg-ice/80"
+              >
+                <span>
+                  {filteredAsset
+                    ? `${filteredAsset.code} — ${filteredAsset.name}`
+                    : t.docs.linkedAsset}
+                </span>
+                <X className="size-4" strokeWidth={2} aria-hidden />
+              </Link>
+            )}
+          </nav>
 
           {/* Document List */}
           <Card>
@@ -176,7 +214,7 @@ export default async function AdminDocumentsPage({
                           {isExpiringSoon && (
                             <StatusBadge
                               status={{
-                                label: isTh ? 'ใกล้หมดอายุ' : 'Expiring Soon',
+                                label: t.docs.expiringSoon,
                                 tone: 'warning',
                                 icon: 'alert',
                               }}

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { isAppError } from '@laundro/kernel';
 import type { AssetCategory, AssetStatus, TicketStatus } from '@laundro/mod-asset';
 import type { DocumentType } from '@laundro/mod-docs';
 import type {
@@ -10,7 +9,10 @@ import type {
   PaymentMethod,
   TransactionType,
 } from '@laundro/mod-finance';
+import { localizeAdminError } from '@/lib/admin-errors';
+import { sanitizeAdminNextPath } from '@/lib/admin-redirect';
 import { container } from '@/lib/container';
+import { getServerI18n, getServerLocale } from '@/lib/i18n/server';
 import { parseThbToSatang } from '@/lib/money';
 import {
   clearSessionCookie,
@@ -57,34 +59,45 @@ export interface ShiftDetailsView {
   }>;
 }
 
-function formatError(error: unknown, fallback: string): string {
-  if (isAppError(error)) {
-    return error.message;
-  }
-  return fallback;
-}
-
 export async function signInOwnerAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   const email = String(formData.get('email') ?? '').trim();
   const password = String(formData.get('password') ?? '');
+  const nextPath = sanitizeAdminNextPath(String(formData.get('next') ?? ''));
 
+  let redirectTarget = '/admin/branches';
   try {
     const result = await container.auth.signInOwner({ email, password });
     await setSessionCookie(result.sessionToken);
+    const authUser = await container.auth
+      .getAuthenticatedUser(result.sessionToken)
+      .catch(() => null);
+    if (authUser?.tenant) {
+      redirectTarget = nextPath;
+    }
   } catch (error) {
-    return { error: formatError(error, 'Unable to sign in. Please check your credentials.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน'
+          : 'Unable to sign in. Please check your credentials.'
+      ),
+    };
   }
 
-  redirect('/admin/branches');
+  redirect(redirectTarget);
 }
 
 export async function signUpOwnerAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   const displayName = String(formData.get('displayName') ?? '').trim();
   const phone = String(formData.get('phone') ?? '').trim();
   const email = String(formData.get('email') ?? '').trim();
@@ -99,12 +112,23 @@ export async function signUpOwnerAction(
     });
     if (!result.sessionToken) {
       return {
-        success: 'Account created. Please sign in with your email and password.',
+        success:
+          locale === 'th'
+            ? 'สร้างบัญชีเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยอีเมลและรหัสผ่าน'
+            : 'Account created. Please sign in with your email and password.',
       };
     }
     await setSessionCookie(result.sessionToken);
   } catch (error) {
-    return { error: formatError(error, 'Unable to create owner account.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'ไม่สามารถสร้างบัญชีเจ้าของร้านได้ กรุณาลองใหม่อีกครั้ง'
+          : 'Unable to create owner account.'
+      ),
+    };
   }
 
   redirect('/admin/branches');
@@ -119,7 +143,10 @@ export async function createOrganizationAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const authUser = await resolveAuthenticatedUser();
+  const [authUser, locale] = await Promise.all([
+    resolveAuthenticatedUser(),
+    getServerLocale(),
+  ]);
   if (!authUser) {
     redirect('/admin/login');
   }
@@ -139,18 +166,24 @@ export async function createOrganizationAction(
   });
 
   if (result.isErr()) {
-    return { error: result.error.message };
+    return { error: localizeAdminError(result.error, locale) };
   }
 
   revalidatePath('/admin/branches');
   revalidatePath('/admin');
-  return { success: `Organization "${result.value.organization.name}" created.` };
+  return {
+    success:
+      locale === 'th'
+        ? `สร้างองค์กร "${result.value.organization.name}" เรียบร้อยแล้ว`
+        : `Organization "${result.value.organization.name}" created.`,
+  };
 }
 
 export async function createBranchAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.org.createBranch(ctx, {
@@ -163,13 +196,24 @@ export async function createBranchAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/branches');
-    return { success: `Branch "${result.value.name}" added.` };
+    return {
+      success:
+        locale === 'th'
+          ? `เพิ่มสาขา "${result.value.name}" เรียบร้อยแล้ว`
+          : `Branch "${result.value.name}" added.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to create branch.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'เพิ่มสาขาไม่สำเร็จ' : 'Failed to create branch.'
+      ),
+    };
   }
 }
 
@@ -177,6 +221,7 @@ export async function updateBranchAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const branchId = String(formData.get('branchId') ?? '');
@@ -191,29 +236,54 @@ export async function updateBranchAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/branches');
     revalidatePath(`/admin/branches/${branchId}/qr-print`);
-    return { success: `Branch "${result.value.name}" updated.` };
+    return {
+      success:
+        locale === 'th'
+          ? `อัปเดตสาขา "${result.value.name}" เรียบร้อยแล้ว`
+          : `Branch "${result.value.name}" updated.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update branch.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'อัปเดตสาขาไม่สำเร็จ' : 'Failed to update branch.'
+      ),
+    };
   }
 }
 
 export async function regenerateBranchQrAction(branchId: string): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.org.regenerateBranchQrToken(ctx, branchId);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/branches');
     revalidatePath(`/admin/branches/${branchId}/qr-print`);
-    return { success: 'Branch check-in QR regenerated.' };
+    return {
+      success:
+        locale === 'th'
+          ? 'สร้าง QR เช็กอินใหม่เรียบร้อยแล้ว กรุณาพิมพ์แผ่น QR ใหม่'
+          : 'Branch check-in QR regenerated. Please print the new QR sheet.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to regenerate branch QR token.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'สร้าง QR สาขาใหม่ไม่สำเร็จ'
+          : 'Failed to regenerate branch QR token.'
+      ),
+    };
   }
 }
 
@@ -221,6 +291,7 @@ export async function createAssetAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.asset.createAsset(ctx, {
@@ -237,14 +308,25 @@ export async function createAssetAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/assets');
     revalidatePath(`/admin/branches/${result.value.branchId}/qr-print`);
-    return { success: `Asset "${result.value.code}" registered.` };
+    return {
+      success:
+        locale === 'th'
+          ? `ลงทะเบียนเครื่อง "${result.value.code}" เรียบร้อยแล้ว`
+          : `Asset "${result.value.code}" registered.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to register asset.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'ลงทะเบียนเครื่องไม่สำเร็จ' : 'Failed to register asset.'
+      ),
+    };
   }
 }
 
@@ -252,6 +334,7 @@ export async function updateAssetAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const assetId = String(formData.get('assetId') ?? '');
@@ -268,14 +351,25 @@ export async function updateAssetAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/assets');
     revalidatePath(`/admin/branches/${result.value.branchId}/qr-print`);
-    return { success: `Asset "${result.value.code}" updated.` };
+    return {
+      success:
+        locale === 'th'
+          ? `อัปเดตเครื่อง "${result.value.code}" เรียบร้อยแล้ว`
+          : `Asset "${result.value.code}" updated.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update asset.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'อัปเดตข้อมูลเครื่องไม่สำเร็จ' : 'Failed to update asset.'
+      ),
+    };
   }
 }
 
@@ -283,19 +377,33 @@ export async function regenerateAssetQrAction(input: {
   assetId: string;
   branchId: string;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.asset.regenerateAssetQrToken(ctx, input.assetId);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/assets');
     if (input.branchId) {
       revalidatePath(`/admin/branches/${input.branchId}/qr-print`);
     }
-    return { success: 'Machine QR token regenerated.' };
+    return {
+      success:
+        locale === 'th'
+          ? 'สร้าง QR เครื่องใหม่เรียบร้อยแล้ว กรุณาพิมพ์สติกเกอร์ใหม่'
+          : 'Machine QR token regenerated. Please print the new sticker.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to regenerate machine QR token.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'สร้าง QR เครื่องใหม่ไม่สำเร็จ'
+          : 'Failed to regenerate machine QR token.'
+      ),
+    };
   }
 }
 
@@ -303,19 +411,28 @@ export async function deleteAssetAction(input: {
   assetId: string;
   branchId: string;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.asset.deleteAsset(ctx, input.assetId);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/assets');
     if (input.branchId) {
       revalidatePath(`/admin/branches/${input.branchId}/qr-print`);
     }
-    return { success: 'Asset deleted.' };
+    return {
+      success: locale === 'th' ? 'ลบเครื่องออกจากทะเบียนแล้ว' : 'Asset deleted.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to delete asset.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'ลบเครื่องไม่สำเร็จ' : 'Failed to delete asset.'
+      ),
+    };
   }
 }
 
@@ -329,6 +446,7 @@ export async function createMaidInviteAction(
   _prevState: InviteActionState,
   formData: FormData
 ): Promise<InviteActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const branchId = String(formData.get('branchId') ?? '').trim();
@@ -342,7 +460,7 @@ export async function createMaidInviteAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(
@@ -352,13 +470,22 @@ export async function createMaidInviteAction(
     const inviteUrl = `${baseUrl}/maid/join?token=${encodeURIComponent(result.value.inviteToken)}`;
 
     return {
-      success: `Invite link generated for ${result.value.branchName}.`,
+      success:
+        locale === 'th'
+          ? `สร้างลิงก์เชิญสำหรับสาขา ${result.value.branchName} เรียบร้อยแล้ว`
+          : `Invite link generated for ${result.value.branchName}.`,
       inviteUrl,
       branchName: result.value.branchName,
       expiresAtIso: result.value.expiresAt.toISOString(),
     };
   } catch (error) {
-    return { error: formatError(error, 'Failed to generate invite link.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'สร้างลิงก์เชิญไม่สำเร็จ' : 'Failed to generate invite link.'
+      ),
+    };
   }
 }
 
@@ -367,6 +494,7 @@ export async function toggleMemberBranchAction(input: {
   branchId: string;
   assigned: boolean;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = input.assigned
@@ -377,14 +505,25 @@ export async function toggleMemberBranchAction(input: {
         });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/team');
     revalidatePath('/maid');
-    return { success: 'Updated branch assignment.' };
+    return {
+      success:
+        locale === 'th' ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Updated branch assignment.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update branch assignment.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'อัปเดตสาขาประจำไม่สำเร็จ'
+          : 'Failed to update branch assignment.'
+      ),
+    };
   }
 }
 
@@ -392,20 +531,33 @@ export async function setStaffActiveStatusAction(input: {
   userId: string;
   isActive: boolean;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.org.setStaffActiveStatus(ctx, input);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/team');
     return {
       success: input.isActive
-        ? 'Staff account reactivated.'
-        : 'Staff account deactivated.',
+        ? locale === 'th'
+          ? 'เปิดใช้งานบัญชีพนักงานแล้ว'
+          : 'Staff account reactivated.'
+        : locale === 'th'
+          ? 'ปิดใช้งานบัญชีพนักงานแล้ว'
+          : 'Staff account deactivated.',
     };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update staff account status.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'อัปเดตสถานะบัญชีพนักงานไม่สำเร็จ'
+          : 'Failed to update staff account status.'
+      ),
+    };
   }
 }
 
@@ -413,16 +565,26 @@ export async function resetStaffPinAction(input: {
   userId: string;
   pin: string;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.org.resetStaffPin(ctx, input);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/team');
-    return { success: 'Staff PIN has been reset.' };
+    return {
+      success:
+        locale === 'th' ? 'รีเซ็ตรหัส PIN พนักงานเรียบร้อยแล้ว' : 'Staff PIN has been reset.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to reset staff PIN.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'รีเซ็ตรหัส PIN ไม่สำเร็จ' : 'Failed to reset staff PIN.'
+      ),
+    };
   }
 }
 
@@ -430,6 +592,7 @@ export async function createChecklistTemplateAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const rawBranchId = String(formData.get('branchId') ?? '').trim();
@@ -441,13 +604,26 @@ export async function createChecklistTemplateAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/checklists');
-    return { success: `Checklist item "${result.value.title}" added.` };
+    return {
+      success:
+        locale === 'th'
+          ? `เพิ่มรายการเช็กลิสต์ "${result.value.title}" เรียบร้อยแล้ว`
+          : `Checklist item "${result.value.title}" added.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to create checklist template.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'สร้างรายการเช็กลิสต์ไม่สำเร็จ'
+          : 'Failed to create checklist template.'
+      ),
+    };
   }
 }
 
@@ -455,49 +631,75 @@ export async function toggleChecklistTemplateAction(input: {
   templateId: string;
   nextActive: boolean;
 }): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.ops.updateChecklistTemplate(ctx, input.templateId, {
       isActive: input.nextActive,
     });
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/checklists');
     return {
       success: input.nextActive
-        ? 'Checklist item enabled.'
-        : 'Checklist item disabled.',
+        ? locale === 'th'
+          ? 'เปิดใช้งานรายการเช็กลิสต์แล้ว'
+          : 'Checklist item enabled.'
+        : locale === 'th'
+          ? 'ปิดใช้งานรายการเช็กลิสต์แล้ว'
+          : 'Checklist item disabled.',
     };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update checklist template.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'อัปเดตสถานะรายการเช็กลิสต์ไม่สำเร็จ'
+          : 'Failed to update checklist template.'
+      ),
+    };
   }
 }
 
 export async function deleteChecklistTemplateAction(
   templateId: string
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.ops.deleteChecklistTemplate(ctx, templateId);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/checklists');
-    return { success: 'Checklist item deleted.' };
+    return {
+      success:
+        locale === 'th' ? 'ลบรายการเช็กลิสต์เรียบร้อยแล้ว' : 'Checklist item deleted.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to delete checklist template.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'ลบรายการเช็กลิสต์ไม่สำเร็จ'
+          : 'Failed to delete checklist template.'
+      ),
+    };
   }
 }
 
 export async function getShiftDetailsAction(
   attendanceLogId: string
 ): Promise<{ error?: string; details?: ShiftDetailsView }> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.ops.getShiftDetails(ctx, attendanceLogId);
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     const { attendance, report, items } = result.value;
@@ -558,7 +760,15 @@ export async function getShiftDetailsAction(
       },
     };
   } catch (error) {
-    return { error: formatError(error, 'Failed to load shift details.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'โหลดรายละเอียดกะงานไม่สำเร็จ'
+          : 'Failed to load shift details.'
+      ),
+    };
   }
 }
 
@@ -566,6 +776,7 @@ export async function updateTicketStatusAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const { locale, t } = await getServerI18n();
   try {
     const ctx = await requireAdminContextOrThrow();
     const ticketId = String(formData.get('ticketId') ?? '').trim();
@@ -573,13 +784,27 @@ export async function updateTicketStatusAction(
 
     const result = await container.asset.updateTicketStatus(ctx, ticketId, { status });
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/tickets');
-    return { success: `Ticket status updated to ${status.replace('_', ' ')}.` };
+    const statusLabel = t.tickets.filters[status] ?? status.replace('_', ' ');
+    return {
+      success:
+        locale === 'th'
+          ? `อัปเดตสถานะเป็น "${statusLabel}" เรียบร้อยแล้ว`
+          : `Ticket status updated to ${statusLabel}.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to update ticket status.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th'
+          ? 'อัปเดตสถานะใบแจ้งซ่อมไม่สำเร็จ'
+          : 'Failed to update ticket status.'
+      ),
+    };
   }
 }
 
@@ -587,26 +812,43 @@ export async function resolveTicketAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const ticketId = String(formData.get('ticketId') ?? '').trim();
     const rawThb = String(formData.get('repairCostThb') ?? '0').trim();
     const repairCostSatang = parseThbToSatang(rawThb, { allowZero: true });
     if (repairCostSatang === null) {
-      return { error: 'Repair cost must be a valid non-negative amount.' };
+      return {
+        error: localizeAdminError(
+          'Repair cost must be a valid non-negative amount.',
+          locale
+        ),
+      };
     }
 
     const result = await container.asset.resolveTicket(ctx, ticketId, {
       repairCostSatang,
     });
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/tickets');
-    return { success: 'Ticket resolved and repair cost recorded.' };
+    return {
+      success:
+        locale === 'th'
+          ? 'ปิดงานซ่อมและบันทึกค่าใช้จ่ายเรียบร้อยแล้ว'
+          : 'Ticket resolved and repair cost recorded.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to resolve ticket.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'ปิดงานซ่อมไม่สำเร็จ' : 'Failed to resolve ticket.'
+      ),
+    };
   }
 }
 
@@ -614,12 +856,15 @@ export async function createTransactionAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const rawThb = String(formData.get('amountThb') ?? '').trim();
     const amountSatang = parseThbToSatang(rawThb);
     if (amountSatang === null) {
-      return { error: 'Amount must be a positive number in THB.' };
+      return {
+        error: localizeAdminError('Amount must be a positive number in THB.', locale),
+      };
     }
     const occurredAtRaw = String(formData.get('occurredAt') ?? '').trim();
 
@@ -636,14 +881,23 @@ export async function createTransactionAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/finance');
     revalidatePath('/admin');
-    return { success: 'Transaction recorded.' };
+    return {
+      success:
+        locale === 'th' ? 'บันทึกรายการรับ-จ่ายเรียบร้อยแล้ว' : 'Transaction recorded.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to record transaction.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'บันทึกรายการไม่สำเร็จ' : 'Failed to record transaction.'
+      ),
+    };
   }
 }
 
@@ -651,6 +905,7 @@ export async function createDocumentAction(
   _prevState: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.docs.createDocument(ctx, {
@@ -663,28 +918,48 @@ export async function createDocumentAction(
     });
 
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
 
     revalidatePath('/admin/documents');
     revalidatePath('/admin');
-    return { success: `Document "${result.value.title}" uploaded.` };
+    return {
+      success:
+        locale === 'th'
+          ? `อัปโหลดเอกสาร "${result.value.title}" เรียบร้อยแล้ว`
+          : `Document "${result.value.title}" uploaded.`,
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to save document.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'บันทึกเอกสารไม่สำเร็จ' : 'Failed to save document.'
+      ),
+    };
   }
 }
 
 export async function deleteDocumentAction(documentId: string): Promise<ActionState> {
+  const locale = await getServerLocale();
   try {
     const ctx = await requireAdminContextOrThrow();
     const result = await container.docs.deleteDocument(ctx, documentId.trim());
     if (result.isErr()) {
-      return { error: result.error.message };
+      return { error: localizeAdminError(result.error, locale) };
     }
     revalidatePath('/admin/documents');
     revalidatePath('/admin');
-    return { success: 'Document deleted.' };
+    return {
+      success: locale === 'th' ? 'ลบเอกสารเรียบร้อยแล้ว' : 'Document deleted.',
+    };
   } catch (error) {
-    return { error: formatError(error, 'Failed to delete document.') };
+    return {
+      error: localizeAdminError(
+        error,
+        locale,
+        locale === 'th' ? 'ลบเอกสารไม่สำเร็จ' : 'Failed to delete document.'
+      ),
+    };
   }
 }

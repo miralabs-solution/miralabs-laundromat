@@ -14,7 +14,7 @@ import {
 
 export default async function TeamPage() {
   const [ctx, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+    requireTenantContextOrRedirect('/admin/team'),
     getServerI18n(),
   ]);
   const isTh = locale === 'th';

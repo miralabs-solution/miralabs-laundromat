@@ -36,7 +36,7 @@ export function CreateAssetForm({
   branches: Branch[];
   defaultBranchId?: string;
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(createAssetAction, INITIAL_STATE);
 
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? '');
@@ -51,12 +51,13 @@ export function CreateAssetForm({
   const [status, setStatus] = useState('active');
 
   useEffect(() => {
-    if (defaultBranchId) {
-      setBranchId(defaultBranchId);
-    }
-  }, [defaultBranchId]);
+    setBranchId(defaultBranchId ?? branches[0]?.id ?? '');
+  }, [defaultBranchId, branches]);
 
   useEffect(() => {
+    if (state.error) {
+      toast.error(state.error);
+    }
     if (state.success) {
       setCode('');
       setName('');
@@ -75,8 +76,8 @@ export function CreateAssetForm({
     washer: t.assets.categories.washer,
     dryer: t.assets.categories.dryer,
     coin_changer: t.assets.categories.coin_changer,
-    vending: locale === 'th' ? 'ตู้กดน้ำยา/สินค้า' : 'Vending',
-    cctv: 'CCTV',
+    vending: t.assets.categories.vending,
+    cctv: t.assets.categories.cctv,
     other: t.assets.categories.other,
   };
 
@@ -84,17 +85,6 @@ export function CreateAssetForm({
     <Card>
       <h2 className="text-section text-foreground">{t.assets.addAssetTitle}</h2>
       <p className="mt-1 text-supporting text-muted-foreground">{t.assets.subtitle}</p>
-
-      {state.error && (
-        <Alert tone="error" className="mt-4">
-          {state.error}
-        </Alert>
-      )}
-      {state.success && (
-        <Alert tone="success" className="mt-4">
-          {state.success}
-        </Alert>
-      )}
 
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -133,7 +123,7 @@ export function CreateAssetForm({
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="W-01"
+            placeholder={t.assets.codePlaceholder}
           />
         </div>
 
@@ -151,7 +141,7 @@ export function CreateAssetForm({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Washer 14kg #1"
+            placeholder={t.assets.namePlaceholder}
           />
         </div>
 
@@ -279,7 +269,8 @@ export function CreateAssetForm({
           </Select>
         </div>
 
-        <div className="flex items-end">
+        <div className="flex flex-col justify-end gap-2">
+          {state.error && <Alert tone="error">{state.error}</Alert>}
           <Button
             type="submit"
             disabled={isPending}
@@ -332,6 +323,9 @@ export function AssetCard({
   };
 
   useEffect(() => {
+    if (state.error) {
+      toast.error(state.error);
+    }
     if (state.success) {
       toast.success(state.success);
       setEditing(false);
@@ -342,8 +336,8 @@ export function AssetCard({
     washer: t.assets.categories.washer,
     dryer: t.assets.categories.dryer,
     coin_changer: t.assets.categories.coin_changer,
-    vending: isTh ? 'ตู้กดน้ำยา/สินค้า' : 'Vending',
-    cctv: 'CCTV',
+    vending: t.assets.categories.vending,
+    cctv: t.assets.categories.cctv,
     other: t.assets.categories.other,
   };
 
@@ -358,9 +352,10 @@ export function AssetCard({
           toast.error(res.error);
         } else {
           toast.success(
-            isTh
-              ? 'สร้าง QR เครื่องใหม่เรียบร้อยแล้ว กรุณาพิมพ์สติกเกอร์ใหม่'
-              : 'Machine QR token regenerated. Please print and replace the sticker.'
+            res.success ??
+              (isTh
+                ? 'สร้าง QR เครื่องใหม่เรียบร้อยแล้ว กรุณาพิมพ์สติกเกอร์ใหม่'
+                : 'Machine QR token regenerated. Please print and replace the sticker.')
           );
         }
       } catch {
@@ -382,7 +377,8 @@ export function AssetCard({
           toast.error(res.error);
         } else {
           toast.success(
-            isTh ? `ลบเครื่อง ${asset.code} เรียบร้อยแล้ว` : `Asset ${asset.code} deleted.`
+            res.success ??
+              (isTh ? `ลบเครื่อง ${asset.code} เรียบร้อยแล้ว` : `Asset ${asset.code} deleted.`)
           );
         }
       } catch {
@@ -393,10 +389,12 @@ export function AssetCard({
     });
   };
 
+  const idPrefix = `asset-${asset.id}`;
+
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="rounded-md bg-muted px-2.5 py-0.5 font-mono text-caption font-semibold text-foreground">
               {asset.code}
@@ -455,25 +453,18 @@ export function AssetCard({
 
       {editing && (
         <div className="mt-5 border-t border-border pt-5">
-          {state.error && (
-            <Alert tone="error" className="mb-4">
-              {state.error}
-            </Alert>
-          )}
-          {state.success && (
-            <Alert tone="success" className="mb-4">
-              {state.success}
-            </Alert>
-          )}
-
           <form action={dispatch} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <input type="hidden" name="assetId" value={asset.id} />
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-code`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.code}
               </label>
               <Input
+                id={`${idPrefix}-code`}
                 name="code"
                 type="text"
                 required
@@ -483,10 +474,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-name`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.name}
               </label>
               <Input
+                id={`${idPrefix}-name`}
                 name="name"
                 type="text"
                 required
@@ -496,10 +491,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-category`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.category}
               </label>
               <Select
+                id={`${idPrefix}-category`}
                 name="category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as AssetCategory)}
@@ -513,10 +512,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-status`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.common.status}
               </label>
               <Select
+                id={`${idPrefix}-status`}
                 name="status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
@@ -528,10 +531,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-brand`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.brand}
               </label>
               <Input
+                id={`${idPrefix}-brand`}
                 name="brand"
                 type="text"
                 value={brand}
@@ -540,10 +547,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-model`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.model}
               </label>
               <Input
+                id={`${idPrefix}-model`}
                 name="model"
                 type="text"
                 value={model}
@@ -552,10 +563,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-serial`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.serialNo}
               </label>
               <Input
+                id={`${idPrefix}-serial`}
                 name="serialNo"
                 type="text"
                 value={serialNo}
@@ -564,10 +579,14 @@ export function AssetCard({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-warranty`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.warrantyUntil}
               </label>
               <Input
+                id={`${idPrefix}-warranty`}
                 name="warrantyUntil"
                 type="date"
                 value={warrantyUntil}
@@ -576,10 +595,14 @@ export function AssetCard({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="mb-1.5 block text-supporting font-semibold text-foreground">
+              <label
+                htmlFor={`${idPrefix}-vendor`}
+                className="mb-1.5 block text-supporting font-semibold text-foreground"
+              >
                 {t.assets.vendorContact}
               </label>
               <Input
+                id={`${idPrefix}-vendor`}
                 name="vendorContact"
                 type="text"
                 value={vendorContact}
@@ -587,7 +610,8 @@ export function AssetCard({
               />
             </div>
 
-            <div className="flex items-end">
+            <div className="flex flex-col justify-end gap-2">
+              {state.error && <Alert tone="error">{state.error}</Alert>}
               <Button
                 type="submit"
                 disabled={isPending}
@@ -613,13 +637,13 @@ export function AssetCard({
                   ? 'สติกเกอร์ QR ที่ติดบนเครื่องเดิมจะใช้งานไม่ได้ทันที ต้องพิมพ์สติกเกอร์ใหม่ไปติดแทน'
                   : 'Printed QR stickers currently attached to this machine will stop working immediately. You will need to print and replace them.'
               }
-              confirmLabel={isTh ? 'สร้าง QR เครื่องใหม่' : 'Regenerate QR Token'}
+              confirmLabel={t.assets.regenerateQr}
               cancelLabel={t.common.cancel}
               onConfirm={handleRegenerateQr}
               trigger={
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   disabled={qrPending || deletePending}
                   aria-busy={qrPending}
@@ -629,11 +653,7 @@ export function AssetCard({
                   ) : (
                     <QrCode className="size-4" strokeWidth={2} aria-hidden />
                   )}
-                  {qrPending
-                    ? t.common.pleaseWait
-                    : isTh
-                      ? 'สร้าง QR เครื่องใหม่'
-                      : 'Regenerate QR Token'}
+                  {qrPending ? t.common.pleaseWait : t.assets.regenerateQr}
                 </Button>
               }
             />
@@ -654,10 +674,11 @@ export function AssetCard({
               trigger={
                 <Button
                   type="button"
-                  variant="destructive"
+                  variant="outline"
                   size="sm"
                   disabled={deletePending || qrPending}
                   aria-busy={deletePending}
+                  className="border-error/30 text-error hover:bg-error-soft hover:text-error"
                 >
                   {deletePending ? (
                     <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />

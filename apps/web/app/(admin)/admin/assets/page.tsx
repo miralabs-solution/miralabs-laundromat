@@ -13,11 +13,14 @@ export default async function AssetsPage({
 }: {
   searchParams: Promise<{ branchId?: string }>;
 }) {
-  const [ctx, { branchId }, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+  const [{ branchId }, { locale, t }] = await Promise.all([
     searchParams,
     getServerI18n(),
   ]);
+  const nextPath = branchId
+    ? `/admin/assets?branchId=${encodeURIComponent(branchId)}`
+    : '/admin/assets';
+  const ctx = await requireTenantContextOrRedirect(nextPath);
   const isTh = locale === 'th';
 
   const [branchesResult, assetsResult] = await Promise.all([
@@ -70,9 +73,13 @@ export default async function AssetsPage({
         </Card>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label={t.common.branch}
+            className="flex flex-wrap items-center gap-2"
+          >
             <Link
               href="/admin/assets"
+              aria-current={!branchId ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                 !branchId
                   ? 'bg-primary text-primary-foreground'
@@ -85,6 +92,7 @@ export default async function AssetsPage({
               <Link
                 key={b.id}
                 href={`/admin/assets?branchId=${b.id}`}
+                aria-current={branchId === b.id ? 'page' : undefined}
                 className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-supporting font-semibold transition-colors duration-150 ${
                   branchId === b.id
                     ? 'bg-primary text-primary-foreground'
@@ -94,7 +102,7 @@ export default async function AssetsPage({
                 {b.name}
               </Link>
             ))}
-          </div>
+          </nav>
 
           <CreateAssetForm branches={branches} defaultBranchId={branchId} />
 

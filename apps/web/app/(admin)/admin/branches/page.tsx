@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
+import { buildAdminLoginRedirectUrl } from '@/lib/admin-redirect';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
@@ -18,7 +19,7 @@ export default async function BranchesPage() {
   const isTh = locale === 'th';
 
   if (!authUser) {
-    redirect('/admin/login');
+    redirect(buildAdminLoginRedirectUrl('/admin/branches'));
   }
   if (authUser.tenant?.role === 'maid') {
     redirect('/maid');
@@ -43,6 +44,8 @@ export default async function BranchesPage() {
 
   const orgName = orgResult.isOk() ? orgResult.value.name : 'MiraLabs Laundry';
   const branches = branchesResult.isOk() ? branchesResult.value : [];
+  const branchCountLabel =
+    branches.length === 1 ? t.common.branchSingular : t.common.branchPlural;
 
   return (
     <div className="space-y-6">
@@ -56,7 +59,7 @@ export default async function BranchesPage() {
         </div>
         {branchesResult.isOk() && (
           <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
-            {branches.length} {t.nav.branches}
+            {branches.length} {branchCountLabel}
           </span>
         )}
       </div>

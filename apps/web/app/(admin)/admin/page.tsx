@@ -20,7 +20,7 @@ import { ShiftDetailsButton } from './shift-details-dialog';
 
 export default async function AdminDashboardPage() {
   const [ctx, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+    requireTenantContextOrRedirect('/admin'),
     getServerI18n(),
   ]);
   const isTh = locale === 'th';
@@ -211,7 +211,7 @@ export default async function AdminDashboardPage() {
             )}
             <Link
               href="/admin/documents"
-              className="mt-1 inline-block text-caption font-semibold text-primary hover:text-primary-strong hover:underline"
+              className="mt-1 inline-flex min-h-[44px] items-center text-caption font-semibold text-primary hover:text-primary-strong hover:underline"
             >
               {t.dashboard.openDocVault}
             </Link>
@@ -228,7 +228,7 @@ export default async function AdminDashboardPage() {
             </h2>
             <Link
               href="/admin/branches"
-              className="text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+              className="inline-flex min-h-[44px] items-center px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
             >
               {t.nav.branches}
             </Link>
@@ -295,7 +295,7 @@ export default async function AdminDashboardPage() {
               </h2>
               <Link
                 href="/admin/documents"
-                className="text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+                className="inline-flex min-h-[44px] items-center px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
               >
                 {t.common.manage}
               </Link>
@@ -351,6 +351,73 @@ export default async function AdminDashboardPage() {
           </Card>
         )}
       </div>
+
+      {/* Per-Branch Monthly Cashflow Breakdown */}
+      {!financeForbidden && (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-section text-foreground">
+              {t.dashboard.branchBreakdownTitle} ({monthLabel})
+            </h2>
+            <Link
+              href="/admin/finance"
+              className="inline-flex min-h-[44px] items-center px-1 text-supporting font-semibold text-primary hover:text-primary-strong hover:underline"
+            >
+              {t.nav.finance}
+            </Link>
+          </div>
+
+          {monthlySummaryResult.isErr() ? (
+            <Alert tone="error" className="mt-4">
+              {isTh
+                ? 'ไม่สามารถโหลดสรุปกระแสเงินสดแยกตามสาขาได้'
+                : 'Unable to load branch cashflow breakdown.'}
+            </Alert>
+          ) : !summary || summary.branches.length === 0 ? (
+            <p className="mt-4 text-supporting text-muted-foreground">
+              {t.dashboard.noFinanceRecords}
+            </p>
+          ) : (
+            <div className="mt-4 divide-y divide-border">
+              {summary.branches.map((branchSummary) => (
+                <div
+                  key={branchSummary.branchId}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div>
+                    <Link
+                      href={`/admin/finance?branchId=${branchSummary.branchId}`}
+                      className="text-body font-semibold text-foreground hover:text-primary-strong hover:underline"
+                    >
+                      {branchSummary.branchName}
+                    </Link>
+                    <p className="text-caption tabular-nums text-muted-foreground">
+                      {branchSummary.transactionCount}{' '}
+                      {isTh ? 'รายการ' : branchSummary.transactionCount === 1 ? 'transaction' : 'transactions'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 text-supporting tabular-nums">
+                    <span className="text-success">
+                      +{formatThb(branchSummary.totalIncomeSatang)}
+                    </span>
+                    <span className="text-error">
+                      -{formatThb(branchSummary.totalExpenseSatang)}
+                    </span>
+                    <span
+                      className={`font-semibold ${
+                        branchSummary.netBalanceSatang >= 0 ? 'text-foreground' : 'text-error'
+                      }`}
+                    >
+                      {t.dashboard.netLabel} {formatThb(branchSummary.netBalanceSatang)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

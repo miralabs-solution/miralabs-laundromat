@@ -1,20 +1,13 @@
-import { WashingMachine } from 'lucide-react';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { buttonClasses } from '@/components/ui/button';
-import { LanguageSwitcher } from '@/lib/i18n/client';
-import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
 import { signOutAction } from './admin/actions';
+import { AdminPublicHeader } from './admin-public-header';
 import { AdminShell } from './admin-shell';
 
 export default async function AdminLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const [authUser, { t }] = await Promise.all([
-    resolveAuthenticatedUser().catch(() => null),
-    getServerI18n(),
-  ]);
+  const authUser = await resolveAuthenticatedUser().catch(() => null);
 
   if (authUser && authUser.tenant?.role !== 'maid') {
     return (
@@ -24,6 +17,7 @@ export default async function AdminLayout({
           email: authUser.email,
           role: authUser.tenant?.role,
         }}
+        hasTenant={Boolean(authUser.tenant)}
         signOutAction={signOutAction}
       >
         {children}
@@ -33,28 +27,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="border-b border-border bg-paper print:hidden">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link
-            href="/admin"
-            className="flex items-center gap-2 text-body font-semibold text-foreground"
-          >
-            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <WashingMachine className="size-5" strokeWidth={2} aria-hidden />
-            </span>
-            <span translate="no">MiraLabs Laundry</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <LanguageSwitcher compact />
-            <Link
-              href="/admin/login"
-              className={buttonClasses({ variant: 'default', size: 'sm' })}
-            >
-              {t.common.signIn}
-            </Link>
-          </div>
-        </div>
-      </header>
+      <AdminPublicHeader />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:p-0">
         {children}

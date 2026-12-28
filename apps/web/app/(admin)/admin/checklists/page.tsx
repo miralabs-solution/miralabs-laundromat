@@ -1,4 +1,6 @@
+import Link from 'next/link';
 import { Alert } from '@/components/ui/alert';
+import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -7,7 +9,7 @@ import { ChecklistTemplateRow, CreateChecklistForm } from './checklist-forms';
 
 export default async function ChecklistsPage() {
   const [ctx, { locale, t }] = await Promise.all([
-    requireTenantContextOrRedirect(),
+    requireTenantContextOrRedirect('/admin/checklists'),
     getServerI18n(),
   ]);
   const isTh = locale === 'th';
@@ -31,15 +33,27 @@ export default async function ChecklistsPage() {
         </p>
       </div>
 
-      {branchesResult.isErr() && (
+      {branchesResult.isErr() ? (
         <Alert tone="error">
           {isTh
             ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
             : branchesResult.error.message}
         </Alert>
+      ) : branches.length === 0 ? (
+        <Card className="text-center">
+          <p className="text-body font-semibold text-foreground">
+            {t.branches.noBranchesYet}
+          </p>
+          <Link
+            href="/admin/branches"
+            className={buttonClasses({ variant: 'default', size: 'sm', className: 'mt-4' })}
+          >
+            {t.branches.title}
+          </Link>
+        </Card>
+      ) : (
+        <CreateChecklistForm branches={branches} />
       )}
-
-      <CreateChecklistForm branches={branches} />
 
       <Card>
         <h2 className="text-section text-foreground">{t.checklists.title}</h2>
