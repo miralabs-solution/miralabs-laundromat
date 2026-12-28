@@ -41,7 +41,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile } from '@/lib/admin-upload';
 import { createWebDeviceAdapter } from '@/lib/device-web';
@@ -585,46 +592,46 @@ function BranchFormDialog({
                 <FieldLabel htmlFor={`${idPrefix}-coord-paste`}>
                   {t.branches.pasteCoordsLabel}
                 </FieldLabel>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    id={`${idPrefix}-coord-paste`}
-                    type="text"
-                    inputMode="text"
-                    value={coordPaste}
-                    onChange={(e) => setCoordPaste(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleExtractCoords();
-                      }
-                    }}
-                    placeholder={t.branches.pasteCoordsPlaceholder}
-                    aria-describedby={`${idPrefix}-gps-hint`}
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleExtractCoords}
-                      disabled={!coordPaste.trim()}
-                    >
-                      {t.branches.pasteCoordsButton}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => void handleUseCurrentLocation()}
-                      disabled={locating}
-                      aria-busy={locating}
-                    >
-                      {locating ? (
-                        <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
-                      ) : (
-                        <Crosshair className="size-4" strokeWidth={2} aria-hidden />
-                      )}
-                      {locating ? t.branches.locatingNow : t.branches.useCurrentLocation}
-                    </Button>
-                  </div>
+                <Input
+                  id={`${idPrefix}-coord-paste`}
+                  type="text"
+                  inputMode="text"
+                  value={coordPaste}
+                  onChange={(e) => setCoordPaste(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleExtractCoords();
+                    }
+                  }}
+                  placeholder={t.branches.pasteCoordsPlaceholder}
+                  aria-describedby={`${idPrefix}-gps-hint`}
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExtractCoords}
+                    disabled={!coordPaste.trim()}
+                  >
+                    {t.branches.pasteCoordsButton}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleUseCurrentLocation()}
+                    disabled={locating}
+                    aria-busy={locating}
+                  >
+                    {locating ? (
+                      <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+                    ) : (
+                      <Crosshair className="size-4" strokeWidth={2} aria-hidden />
+                    )}
+                    {locating ? t.branches.locatingNow : t.branches.useCurrentLocation}
+                  </Button>
                 </div>
                 <p
                   id={`${idPrefix}-gps-hint`}
@@ -738,13 +745,17 @@ function BranchFormDialog({
                       {t.common.status}
                     </FieldLabel>
                     <Select
-                      id={`${idPrefix}-status`}
                       name="isActive"
                       value={isActive}
-                      onChange={(e) => setIsActive(e.target.value)}
+                      onValueChange={setIsActive}
                     >
-                      <option value="true">{t.common.active}</option>
-                      <option value="false">{t.common.inactive}</option>
+                      <SelectTrigger id={`${idPrefix}-status`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">{t.common.active}</SelectItem>
+                        <SelectItem value="false">{t.common.inactive}</SelectItem>
+                      </SelectContent>
                     </Select>
                   </div>
                 )}
