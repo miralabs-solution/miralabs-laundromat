@@ -171,7 +171,7 @@ export default async function AdminDocumentsPage({
 
           {/* Document List */}
           <Card>
-            <h2 className="text-section text-foreground">{t.docs.title}</h2>
+            <h2 className="text-section text-foreground">{t.docs.listTitle}</h2>
             {docsResult.isErr() ? (
               <Alert tone="error" className="mt-4">
                 {isTh

@@ -27,7 +27,7 @@ export function CreateChecklistForm({
   branches: Branch[];
   defaultBranchId?: string;
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(
     createChecklistTemplateAction,
     INITIAL_STATE
@@ -52,9 +52,8 @@ export function CreateChecklistForm({
   return (
     <Card>
       <h2 className="text-section text-foreground">{t.checklists.addTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">{t.checklists.subtitle}</p>
 
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
           <label
             htmlFor="tpl-title"
@@ -100,7 +99,7 @@ export function CreateChecklistForm({
             htmlFor="tpl-order"
             className="mb-1.5 block text-supporting font-semibold text-foreground"
           >
-            {locale === 'th' ? 'ลำดับ' : 'Sort Order'}
+            {t.checklists.sortOrder}
           </label>
           <Input
             id="tpl-order"
@@ -244,22 +243,12 @@ export function ChecklistTemplateRow({
           onClick={handleToggle}
         >
           {toggling && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
-          {template.isActive
-            ? isTh
-              ? 'ปิดใช้งาน'
-              : 'Disable'
-            : isTh
-              ? 'เปิดใช้งาน'
-              : 'Enable'}
+          {template.isActive ? t.checklists.disable : t.checklists.enable}
         </Button>
 
         <ConfirmDialog
           destructive
-          title={
-            isTh
-              ? 'ยืนยันลบรายการเช็กลิสต์นี้?'
-              : 'Delete this checklist item?'
-          }
+          title={t.checklists.deleteConfirmTitle}
           description={
             isTh
               ? `ต้องการลบ "${template.title}" ออกจากแม่แบบเช็กลิสต์ใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`

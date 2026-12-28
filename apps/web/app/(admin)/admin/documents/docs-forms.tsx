@@ -65,7 +65,7 @@ export function DeleteDocumentButton({
   return (
     <ConfirmDialog
       destructive
-      title={isTh ? 'ยืนยันลบเอกสารนี้?' : 'Delete this document?'}
+      title={t.docs.deleteConfirmTitle}
       description={
         isTh
           ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
@@ -220,9 +220,8 @@ export function UploadDocumentForm({
   return (
     <Card>
       <h2 className="text-section text-foreground">{t.docs.uploadTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">{t.docs.subtitle}</p>
 
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <input type="hidden" name="fileKey" value={fileKey} />
 
         <div>

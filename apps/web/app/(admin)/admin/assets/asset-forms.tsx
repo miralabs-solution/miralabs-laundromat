@@ -84,9 +84,8 @@ export function CreateAssetForm({
   return (
     <Card>
       <h2 className="text-section text-foreground">{t.assets.addAssetTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">{t.assets.subtitle}</p>
 
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label
             htmlFor="asset-branch"

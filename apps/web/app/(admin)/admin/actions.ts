@@ -11,6 +11,7 @@ import type {
 } from '@laundro/mod-finance';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { sanitizeAdminNextPath } from '@/lib/admin-redirect';
+import { getAppBaseUrl } from '@/lib/app-url';
 import { container } from '@/lib/container';
 import { getServerI18n, getServerLocale } from '@/lib/i18n/server';
 import { parseThbToSatang } from '@/lib/money';
@@ -463,10 +464,7 @@ export async function createMaidInviteAction(
       return { error: localizeAdminError(result.error, locale) };
     }
 
-    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(
-      /\/+$/,
-      ''
-    );
+    const baseUrl = await getAppBaseUrl();
     const inviteUrl = `${baseUrl}/maid/join?token=${encodeURIComponent(result.value.inviteToken)}`;
 
     return {

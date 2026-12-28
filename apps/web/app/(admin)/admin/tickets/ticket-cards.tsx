@@ -62,7 +62,6 @@ export function AdminTicketCard({
   highlighted?: boolean;
 }) {
   const { locale, t } = useI18n();
-  const isTh = locale === 'th';
   const [statusState, statusDispatch, statusPending] = useActionState(
     updateTicketStatusAction,
     INITIAL_STATE
@@ -164,23 +163,19 @@ export function AdminTicketCard({
                 type="button"
                 onClick={() => setLightboxIdx(idx)}
                 className="group relative block h-24 w-24 overflow-hidden rounded-md border border-border bg-muted text-left transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                aria-label={
-                  isTh
-                    ? `เปิดดูรูปใบแจ้งซ่อมที่ ${idx + 1}`
-                    : `View ticket photo ${idx + 1}`
-                }
+                aria-label={`${t.tickets.viewPhotoAria} ${idx + 1}`}
               >
                 {brokenImages[idx] ? (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-caption text-muted-foreground">
                     <ImageOff className="size-5" strokeWidth={2} aria-hidden />
                     <span className="text-[11px] leading-tight">
-                      {isTh ? 'โหลดรูปไม่ได้' : 'Image unavailable'}
+                      {t.tickets.imageUnavailable}
                     </span>
                   </div>
                 ) : (
                   <img
                     src={url}
-                    alt={`Ticket photo ${idx + 1}`}
+                    alt={`${t.tickets.photoAlt} ${idx + 1}`}
                     onError={() =>
                       setBrokenImages((prev) => ({
                         ...prev,
@@ -265,12 +260,8 @@ export function AdminTicketCard({
               />
             </div>
             <ConfirmDialog
-              title={isTh ? 'ยืนยันปิดงานซ่อมและบันทึกค่าใช้จ่าย?' : 'Resolve ticket & save repair cost?'}
-              description={
-                isTh
-                  ? 'ระบบจะเปลี่ยนสถานะใบแจ้งซ่อมนี้เป็น "ซ่อมเสร็จแล้ว" และบันทึกยอดค่าซ่อมตามที่ระบุ'
-                  : 'This will mark the ticket as resolved and record the repair cost entered.'
-              }
+              title={t.tickets.resolveConfirmTitle}
+              description={t.tickets.resolveConfirmDesc}
               confirmLabel={t.tickets.resolveTicket}
               cancelLabel={t.common.cancel}
               onConfirm={() => resolveFormRef.current?.requestSubmit()}
@@ -309,7 +300,7 @@ export function AdminTicketCard({
               <DialogTitle>{ticket.title}</DialogTitle>
               <DialogDescription>
                 {lightboxIdx !== null
-                  ? `${isTh ? 'รูปที่' : 'Photo'} ${lightboxIdx + 1} / ${ticket.signedPhotoUrls.length}`
+                  ? `${t.tickets.photoCounter} ${lightboxIdx + 1} / ${ticket.signedPhotoUrls.length}`
                   : ''}
               </DialogDescription>
             </DialogHeader>
@@ -317,7 +308,7 @@ export function AdminTicketCard({
               {activePhotoUrl && lightboxIdx !== null && !brokenImages[lightboxIdx] ? (
                 <img
                   src={activePhotoUrl}
-                  alt={`Ticket photo ${lightboxIdx + 1}`}
+                  alt={`${t.tickets.photoAlt} ${lightboxIdx + 1}`}
                   onError={() =>
                     setBrokenImages((prev) => ({
                       ...prev,
@@ -329,11 +320,7 @@ export function AdminTicketCard({
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2 py-12 text-supporting text-muted-foreground">
                   <ImageOff className="size-8" strokeWidth={2} aria-hidden />
-                  <p>
-                    {isTh
-                      ? 'ไม่สามารถแสดงรูปภาพนี้ได้ ลิงก์อาจหมดอายุ'
-                      : 'Unable to display this image. The signed link may have expired.'}
-                  </p>
+                  <p>{t.tickets.imageExpired}</p>
                 </div>
               )}
             </DialogBody>
@@ -353,7 +340,7 @@ export function AdminTicketCard({
                       }
                     >
                       <ChevronLeft className="size-4" strokeWidth={2} aria-hidden />
-                      {isTh ? 'ก่อนหน้า' : 'Prev'}
+                      {t.tickets.prevPhoto}
                     </Button>
                     <Button
                       type="button"
@@ -363,7 +350,7 @@ export function AdminTicketCard({
                         setLightboxIdx((lightboxIdx + 1) % ticket.signedPhotoUrls.length)
                       }
                     >
-                      {isTh ? 'ถัดไป' : 'Next'}
+                      {t.tickets.nextPhoto}
                       <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
                     </Button>
                   </>
@@ -378,7 +365,7 @@ export function AdminTicketCard({
                     className={buttonClasses({ variant: 'outline', size: 'sm' })}
                   >
                     <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
-                    {isTh ? 'เปิดแท็บใหม่' : 'Open original'}
+                    {t.tickets.openOriginal}
                   </a>
                 )}
                 <Button

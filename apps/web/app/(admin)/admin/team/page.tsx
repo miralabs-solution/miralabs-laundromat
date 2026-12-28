@@ -83,9 +83,7 @@ export default async function TeamPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
               <p className="text-caption text-muted-foreground">
-                {isTh
-                  ? 'แตะชื่อสาขาเพื่อเพิ่มหรือถอดสาขาที่พนักงานดูแลได้หลายสาขา'
-                  : 'Tap branches to assign or unassign staff across multiple branches.'}
+                {t.team.tapBranchesHint}
               </p>
             </div>
 
@@ -115,7 +113,7 @@ export default async function TeamPage() {
                         {!member.isActive && (
                           <StatusBadge
                             status={{
-                              label: isTh ? 'ปิดใช้งาน' : 'Deactivated',
+                              label: t.team.deactivatedBadge,
                               tone: 'error',
                               icon: 'archive',
                             }}

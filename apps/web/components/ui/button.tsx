@@ -11,7 +11,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     'bg-secondary text-secondary-foreground hover:bg-ice/80 disabled:opacity-60',
   outline:
     'border border-border bg-paper text-foreground hover:bg-muted disabled:opacity-60',
-  ghost: 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+  ghost:
+    'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60',
   destructive:
     'bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60',
 };

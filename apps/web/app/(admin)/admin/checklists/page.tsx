@@ -56,7 +56,7 @@ export default async function ChecklistsPage() {
       )}
 
       <Card>
-        <h2 className="text-section text-foreground">{t.checklists.title}</h2>
+        <h2 className="text-section text-foreground">{t.checklists.listTitle}</h2>
         {templatesResult.isErr() ? (
           <Alert tone="error" className="mt-4">
             {isTh

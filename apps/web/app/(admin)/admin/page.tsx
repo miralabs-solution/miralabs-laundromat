@@ -1,4 +1,4 @@
-import { Plus, Wrench } from 'lucide-react';
+import { ArrowRight, Plus, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
@@ -94,7 +94,7 @@ export default async function AdminDashboardPage() {
               className={buttonClasses({ variant: 'default', size: 'sm' })}
             >
               <Plus className="size-4" strokeWidth={2} aria-hidden />
-              {t.dashboard.recordTransaction.replace(/^\+\s*/, '')}
+              {t.dashboard.recordTransaction}
             </Link>
           )}
           <Link
@@ -211,9 +211,10 @@ export default async function AdminDashboardPage() {
             )}
             <Link
               href="/admin/documents"
-              className="mt-1 inline-flex min-h-[44px] items-center text-caption font-semibold text-primary hover:text-primary-strong hover:underline"
+              className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-caption font-semibold text-primary hover:text-primary-strong hover:underline"
             >
               {t.dashboard.openDocVault}
+              <ArrowRight className="size-3.5" strokeWidth={2} aria-hidden />
             </Link>
           </Card>
         )}
@@ -393,7 +394,9 @@ export default async function AdminDashboardPage() {
                     </Link>
                     <p className="text-caption tabular-nums text-muted-foreground">
                       {branchSummary.transactionCount}{' '}
-                      {isTh ? 'รายการ' : branchSummary.transactionCount === 1 ? 'transaction' : 'transactions'}
+                      {branchSummary.transactionCount === 1
+                        ? t.dashboard.transactionSingular
+                        : t.dashboard.transactionPlural}
                     </p>
                   </div>
 

@@ -157,9 +157,8 @@ export function CreateBranchForm() {
   return (
     <Card>
       <h2 className="text-section text-foreground">{t.branches.addBranchTitle}</h2>
-      <p className="mt-1 text-supporting text-muted-foreground">{t.branches.subtitle}</p>
 
-      <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <form action={dispatch} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label
             htmlFor="branch-name"

@@ -81,9 +81,7 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
     <Card>
       <h2 className="text-section text-foreground">{t.team.generateInviteTitle}</h2>
       <p className="mt-1 text-supporting text-muted-foreground">
-        {isTh
-          ? 'ส่งลิงก์นี้ให้แม่บ้านผ่าน LINE หรือ SMS เพื่อลงทะเบียนชื่อ เบอร์โทร และรหัส PIN 4–6 หลัก (ลิงก์หมดอายุใน 72 ชั่วโมง)'
-          : 'Share this link via SMS or chat. The maid opens it on their phone to register their name, phone number, and 4–6 digit PIN. Links expire in 72 hours.'}
+        {t.team.inviteDesc}
       </p>
 
       <form action={dispatch} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -122,7 +120,7 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={isTh ? 'คุณนก' : 'Khun Nok'}
+            placeholder={t.team.namePlaceholder}
           />
         </div>
 
@@ -164,14 +162,14 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
       {state.inviteUrl && (
         <div className="mt-5 rounded-md border border-border bg-success-soft p-4">
           <p className="text-supporting font-semibold text-success">
-            {isTh ? 'ลิงก์เชิญพร้อมใช้งาน' : 'Invite Link Ready'} ({state.branchName})
+            {t.team.inviteReady} ({state.branchName})
           </p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
             <Input
               type="text"
               readOnly
               value={state.inviteUrl}
-              aria-label={isTh ? 'ลิงก์เชิญพนักงาน' : 'Staff invite URL'}
+              aria-label={t.team.inviteUrlLabel}
               className="font-mono text-supporting"
             />
             <Button type="button" onClick={handleCopy} className="shrink-0">
@@ -389,7 +387,7 @@ export function StaffAccountControls({
         }}
       >
         <KeyRound className="size-4" strokeWidth={2} aria-hidden />
-        {isTh ? 'รีเซ็ต PIN' : 'Reset PIN'}
+        {t.team.resetPin}
       </Button>
 
       {isActive ? (
@@ -403,7 +401,7 @@ export function StaffAccountControls({
               ? 'พนักงานที่ถูกปิดใช้งานจะไม่สามารถเข้าสู่ระบบด้วยรหัส PIN ได้อีกจนกว่าจะเปิดใช้งานใหม่'
               : 'Deactivated staff will no longer be able to sign in with their PIN until reactivated.'
           }
-          confirmLabel={isTh ? 'ปิดใช้งาน' : 'Deactivate'}
+          confirmLabel={t.team.deactivate}
           cancelLabel={t.common.cancel}
           onConfirm={() => handleToggleActive(false)}
           trigger={
@@ -420,7 +418,7 @@ export function StaffAccountControls({
               ) : (
                 <UserX className="size-4" strokeWidth={2} aria-hidden />
               )}
-              {isTh ? 'ปิดใช้งาน' : 'Deactivate'}
+              {t.team.deactivate}
             </Button>
           }
         />
@@ -438,16 +436,14 @@ export function StaffAccountControls({
           ) : (
             <UserCheck className="size-4" strokeWidth={2} aria-hidden />
           )}
-          {isTh ? 'เปิดใช้งานอีกครั้ง' : 'Reactivate'}
+          {t.team.reactivate}
         </Button>
       )}
 
       <Dialog open={pinOpen} onOpenChange={setPinOpen}>
         <DialogContent className="max-w-sm" closeLabel={t.common.close}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh ? 'ตั้งรหัส PIN ใหม่' : 'Reset Staff PIN'}
-            </DialogTitle>
+            <DialogTitle>{t.team.resetPinTitle}</DialogTitle>
             <DialogDescription>{memberName}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleResetPin}>

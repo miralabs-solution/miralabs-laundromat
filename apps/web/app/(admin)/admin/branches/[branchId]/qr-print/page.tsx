@@ -1,18 +1,15 @@
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Alert } from '@/components/ui/alert';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { getAppBaseUrl } from '@/lib/app-url';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
 import { PrintSheetButton } from './print-button';
-
-const BASE_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(
-  /\/+$/,
-  ''
-);
 
 async function makeQrDataUrl(content: string): Promise<string> {
   return QRCode.toDataURL(content, {
@@ -30,9 +27,10 @@ export default async function BranchQrPrintPage({
 }: {
   params: Promise<{ branchId: string }>;
 }) {
-  const [{ branchId }, { locale, t }] = await Promise.all([
+  const [{ branchId }, { locale, t }, baseUrl] = await Promise.all([
     params,
     getServerI18n(),
+    getAppBaseUrl(),
   ]);
   const ctx = await requireTenantContextOrRedirect(`/admin/branches/${branchId}/qr-print`);
   const isTh = locale === 'th';
@@ -49,14 +47,14 @@ export default async function BranchQrPrintPage({
   const branch = branchResult.value;
   const assets = assetsResult.isOk() ? assetsResult.value : [];
 
-  const branchCheckinUrl = `${BASE_URL}/maid/checkin?token=${encodeURIComponent(
+  const branchCheckinUrl = `${baseUrl}/maid/checkin?token=${encodeURIComponent(
     branch.checkinQrToken
   )}`;
   const branchQrDataUrl = await makeQrDataUrl(branchCheckinUrl);
 
   const assetStickers = await Promise.all(
     assets.map(async (asset) => {
-      const reportUrl = `${BASE_URL}/maid/report?token=${encodeURIComponent(asset.qrToken)}`;
+      const reportUrl = `${baseUrl}/maid/report?token=${encodeURIComponent(asset.qrToken)}`;
       const qrDataUrl = await makeQrDataUrl(reportUrl);
       return { asset, qrDataUrl };
     })
@@ -80,6 +78,7 @@ export default async function BranchQrPrintPage({
             href="/admin/branches"
             className={buttonClasses({ variant: 'outline', size: 'sm' })}
           >
+            <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
             {t.branches.backToBranches}
           </Link>
           <Link
@@ -129,7 +128,7 @@ export default async function BranchQrPrintPage({
           <div className="my-4 print:my-2.5">
             <img
               src={branchQrDataUrl}
-              alt={`Check-in QR for ${branch.name}`}
+              alt={`${t.branches.checkInQrAlt} ${branch.name}`}
               width={180}
               height={180}
               className="mx-auto h-44 w-44 print:h-32 print:w-32"
@@ -173,7 +172,7 @@ export default async function BranchQrPrintPage({
               <div className="my-4 print:my-2.5">
                 <img
                   src={qrDataUrl}
-                  alt={`Asset QR for ${asset.code}`}
+                  alt={`${t.branches.assetQrAlt} ${asset.code}`}
                   width={180}
                   height={180}
                   className="mx-auto h-44 w-44 print:h-32 print:w-32"
