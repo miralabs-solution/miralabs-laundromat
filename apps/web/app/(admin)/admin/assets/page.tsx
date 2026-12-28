@@ -1,5 +1,6 @@
 import { Printer } from 'lucide-react';
 import Link from 'next/link';
+import { Alert } from '@/components/ui/alert';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
@@ -12,11 +13,12 @@ export default async function AssetsPage({
 }: {
   searchParams: Promise<{ branchId?: string }>;
 }) {
-  const [ctx, { branchId }, { t }] = await Promise.all([
+  const [ctx, { branchId }, { locale, t }] = await Promise.all([
     requireTenantContextOrRedirect(),
     searchParams,
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
 
   const [branchesResult, assetsResult] = await Promise.all([
     container.org.listBranches(ctx),
@@ -48,7 +50,13 @@ export default async function AssetsPage({
         )}
       </div>
 
-      {branches.length === 0 ? (
+      {branchesResult.isErr() ? (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดข้อมูลสาขาได้ กรุณาลองใหม่อีกครั้ง'
+            : branchesResult.error.message}
+        </Alert>
+      ) : branches.length === 0 ? (
         <Card className="text-center">
           <p className="text-body font-semibold text-foreground">
             {t.branches.noBranchesYet}
@@ -90,21 +98,29 @@ export default async function AssetsPage({
 
           <CreateAssetForm branches={branches} defaultBranchId={branchId} />
 
-          <section className="space-y-4">
-            {assets.length === 0 ? (
-              <Card className="border-dashed text-center">
-                <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
-              </Card>
-            ) : (
-              assets.map((asset) => (
-                <AssetCard
-                  key={asset.id}
-                  asset={asset}
-                  branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
-                />
-              ))
-            )}
-          </section>
+          {assetsResult.isErr() ? (
+            <Alert tone="error">
+              {isTh
+                ? 'ไม่สามารถโหลดรายการเครื่องและอุปกรณ์ได้ กรุณาลองใหม่อีกครั้ง'
+                : assetsResult.error.message}
+            </Alert>
+          ) : (
+            <section className="space-y-4">
+              {assets.length === 0 ? (
+                <Card className="border-dashed text-center">
+                  <p className="text-body font-semibold text-foreground">{t.assets.noAssets}</p>
+                </Card>
+              ) : (
+                assets.map((asset) => (
+                  <AssetCard
+                    key={asset.id}
+                    asset={asset}
+                    branchName={branchMap.get(asset.branchId)?.name ?? t.common.branch}
+                  />
+                ))
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

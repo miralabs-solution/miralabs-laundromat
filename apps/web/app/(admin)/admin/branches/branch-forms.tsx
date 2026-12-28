@@ -2,12 +2,14 @@
 
 import { Loader2, Pencil, Printer, QrCode, WashingMachine, X } from 'lucide-react';
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState, useTransition } from 'react';
+import { toast } from 'sonner';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/client';
 import { getBranchActiveMeta } from '@/lib/status';
@@ -33,6 +35,9 @@ export function CreateOrganizationForm({
     createOrganizationAction,
     INITIAL_STATE
   );
+  const [orgName, setOrgName] = useState('');
+  const [ownerDisplayName, setOwnerDisplayName] = useState(defaultDisplayName ?? '');
+  const [ownerPhone, setOwnerPhone] = useState(defaultPhone ?? '');
 
   return (
     <Card className="mx-auto max-w-lg">
@@ -63,6 +68,8 @@ export function CreateOrganizationForm({
             name="name"
             type="text"
             required
+            value={orgName}
+            onChange={(e) => setOrgName(e.target.value)}
             placeholder={t.branches.orgNamePlaceholder}
           />
         </div>
@@ -80,7 +87,8 @@ export function CreateOrganizationForm({
               name="ownerDisplayName"
               type="text"
               required
-              defaultValue={defaultDisplayName ?? ''}
+              value={ownerDisplayName}
+              onChange={(e) => setOwnerDisplayName(e.target.value)}
               placeholder="Somchai Jaidee"
             />
           </div>
@@ -96,13 +104,20 @@ export function CreateOrganizationForm({
               name="ownerPhone"
               type="tel"
               required
-              defaultValue={defaultPhone ?? ''}
+              value={ownerPhone}
+              onChange={(e) => setOwnerPhone(e.target.value)}
               placeholder="0812345678"
             />
           </div>
         </div>
 
-        <Button type="submit" size="lg" aria-busy={isPending} className="w-full">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="w-full"
+        >
           {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
           {isPending ? t.common.saving : t.branches.createOrgButton}
         </Button>
@@ -114,6 +129,24 @@ export function CreateOrganizationForm({
 export function CreateBranchForm() {
   const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(createBranchAction, INITIAL_STATE);
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
+  const [checkinRadiusMeters, setCheckinRadiusMeters] = useState('100');
+  const [telegramChatId, setTelegramChatId] = useState('');
+
+  useEffect(() => {
+    if (state.success) {
+      setName('');
+      setAddress('');
+      setLat('');
+      setLng('');
+      setCheckinRadiusMeters('100');
+      setTelegramChatId('');
+      toast.success(state.success);
+    }
+  }, [state]);
 
   return (
     <Card>
@@ -139,7 +172,15 @@ export function CreateBranchForm() {
           >
             {t.branches.branchName} *
           </label>
-          <Input id="branch-name" name="name" type="text" required placeholder="Sukhumvit 71" />
+          <Input
+            id="branch-name"
+            name="name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Sukhumvit 71"
+          />
         </div>
 
         <div className="sm:col-span-2">
@@ -153,6 +194,8 @@ export function CreateBranchForm() {
             id="branch-address"
             name="address"
             type="text"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
             placeholder="123 Pridi Banomyong, Watthana, Bangkok"
           />
         </div>
@@ -172,6 +215,8 @@ export function CreateBranchForm() {
             min="-90"
             max="90"
             required
+            value={lat}
+            onChange={(e) => setLat(e.target.value)}
             placeholder="13.7367170"
           />
         </div>
@@ -191,6 +236,8 @@ export function CreateBranchForm() {
             min="-180"
             max="180"
             required
+            value={lng}
+            onChange={(e) => setLng(e.target.value)}
             placeholder="100.5231860"
           />
         </div>
@@ -208,7 +255,8 @@ export function CreateBranchForm() {
             type="number"
             min={10}
             max={5000}
-            defaultValue={100}
+            value={checkinRadiusMeters}
+            onChange={(e) => setCheckinRadiusMeters(e.target.value)}
             required
           />
         </div>
@@ -224,12 +272,19 @@ export function CreateBranchForm() {
             id="branch-telegram"
             name="telegramChatId"
             type="text"
+            value={telegramChatId}
+            onChange={(e) => setTelegramChatId(e.target.value)}
             placeholder="-1001234567890"
           />
         </div>
 
         <div className="flex items-end">
-          <Button type="submit" aria-busy={isPending} className="w-full">
+          <Button
+            type="submit"
+            disabled={isPending}
+            aria-busy={isPending}
+            className="w-full"
+          >
             {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
             {isPending ? t.common.saving : t.branches.addBranchButton}
           </Button>
@@ -241,11 +296,61 @@ export function CreateBranchForm() {
 
 export function BranchCard({ branch }: { branch: Branch }) {
   const { locale, t } = useI18n();
+  const isTh = locale === 'th';
   const [editing, setEditing] = useState(false);
   const [state, dispatch, isPending] = useActionState(updateBranchAction, INITIAL_STATE);
+  const [qrPending, startQrTransition] = useTransition();
 
-  const activeLabel = locale === 'th' ? 'เปิดใช้งาน' : 'Active';
-  const inactiveLabel = locale === 'th' ? 'ปิดชั่วคราว' : 'Inactive';
+  const [name, setName] = useState(branch.name);
+  const [address, setAddress] = useState(branch.address ?? '');
+  const [lat, setLat] = useState(branch.lat);
+  const [lng, setLng] = useState(branch.lng);
+  const [checkinRadiusMeters, setCheckinRadiusMeters] = useState(
+    String(branch.checkinRadiusMeters)
+  );
+  const [telegramChatId, setTelegramChatId] = useState(branch.telegramChatId ?? '');
+  const [isActive, setIsActive] = useState(branch.isActive ? 'true' : 'false');
+
+  const syncFieldsFromBranch = () => {
+    setName(branch.name);
+    setAddress(branch.address ?? '');
+    setLat(branch.lat);
+    setLng(branch.lng);
+    setCheckinRadiusMeters(String(branch.checkinRadiusMeters));
+    setTelegramChatId(branch.telegramChatId ?? '');
+    setIsActive(branch.isActive ? 'true' : 'false');
+  };
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success(state.success);
+      setEditing(false);
+    }
+  }, [state]);
+
+  const activeLabel = isTh ? 'เปิดใช้งาน' : 'Active';
+  const inactiveLabel = isTh ? 'ปิดชั่วคราว' : 'Inactive';
+
+  const handleRegenerateQr = () => {
+    startQrTransition(async () => {
+      try {
+        const res = await regenerateBranchQrAction(branch.id);
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success(
+            isTh
+              ? 'สร้างรหัส QR เช็กอินใหม่เรียบร้อยแล้ว กรุณาพิมพ์แผ่น QR ใหม่'
+              : 'Branch check-in QR regenerated. Please print the new QR sheet.'
+          );
+        }
+      } catch {
+        toast.error(
+          isTh ? 'ไม่สามารถสร้าง QR ใหม่ได้ กรุณาลองอีกครั้ง' : 'Failed to regenerate QR code.'
+        );
+      }
+    });
+  };
 
   return (
     <Card>
@@ -306,7 +411,14 @@ export function BranchCard({ branch }: { branch: Branch }) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              if (editing) {
+                syncFieldsFromBranch();
+              } else {
+                syncFieldsFromBranch();
+              }
+              setEditing((v) => !v);
+            }}
           >
             {editing ? (
               <>
@@ -343,14 +455,25 @@ export function BranchCard({ branch }: { branch: Branch }) {
               <label className="mb-1.5 block text-supporting font-semibold text-foreground">
                 {t.branches.branchName}
               </label>
-              <Input name="name" type="text" required defaultValue={branch.name} />
+              <Input
+                name="name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
 
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-supporting font-semibold text-foreground">
                 {t.branches.address}
               </label>
-              <Input name="address" type="text" defaultValue={branch.address ?? ''} />
+              <Input
+                name="address"
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
             </div>
 
             <div>
@@ -362,7 +485,8 @@ export function BranchCard({ branch }: { branch: Branch }) {
                 type="number"
                 step="0.0000001"
                 required
-                defaultValue={branch.lat}
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
               />
             </div>
 
@@ -375,7 +499,8 @@ export function BranchCard({ branch }: { branch: Branch }) {
                 type="number"
                 step="0.0000001"
                 required
-                defaultValue={branch.lng}
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
               />
             </div>
 
@@ -389,7 +514,8 @@ export function BranchCard({ branch }: { branch: Branch }) {
                 min={10}
                 max={5000}
                 required
-                defaultValue={branch.checkinRadiusMeters}
+                value={checkinRadiusMeters}
+                onChange={(e) => setCheckinRadiusMeters(e.target.value)}
               />
             </div>
 
@@ -400,7 +526,8 @@ export function BranchCard({ branch }: { branch: Branch }) {
               <Input
                 name="telegramChatId"
                 type="text"
-                defaultValue={branch.telegramChatId ?? ''}
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
               />
             </div>
 
@@ -408,27 +535,63 @@ export function BranchCard({ branch }: { branch: Branch }) {
               <label className="mb-1.5 block text-supporting font-semibold text-foreground">
                 {t.common.status}
               </label>
-              <Select name="isActive" defaultValue={branch.isActive ? 'true' : 'false'}>
+              <Select
+                name="isActive"
+                value={isActive}
+                onChange={(e) => setIsActive(e.target.value)}
+              >
                 <option value="true">{activeLabel}</option>
                 <option value="false">{inactiveLabel}</option>
               </Select>
             </div>
 
             <div className="flex items-end">
-              <Button type="submit" aria-busy={isPending} className="w-full">
+              <Button
+                type="submit"
+                disabled={isPending}
+                aria-busy={isPending}
+                className="w-full"
+              >
                 {isPending && <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />}
                 {isPending ? t.common.saving : t.branches.saveChanges}
               </Button>
             </div>
           </form>
 
-          <form action={regenerateBranchQrAction} className="mt-4 flex justify-end">
-            <input type="hidden" name="branchId" value={branch.id} />
-            <Button type="submit" variant="ghost" size="sm">
-              <QrCode className="size-4" strokeWidth={2} aria-hidden />
-              {t.branches.regenerateQr}
-            </Button>
-          </form>
+          <div className="mt-4 flex justify-end">
+            <ConfirmDialog
+              destructive
+              title={
+                isTh
+                  ? `สร้าง QR เช็กอินใหม่สำหรับ "${branch.name}" ใช่หรือไม่?`
+                  : `Regenerate Check-In QR for "${branch.name}"?`
+              }
+              description={
+                isTh
+                  ? 'สติกเกอร์ QR เช็กอินที่พิมพ์ติดหน้าร้านไว้เดิมจะใช้งานไม่ได้ทันที พนักงานต้องสแกนจากแผ่น QR ใหม่เท่านั้น'
+                  : 'Printed check-in QR stickers currently posted at this branch will stop working immediately. You will need to print and replace them.'
+              }
+              confirmLabel={t.branches.regenerateQr}
+              cancelLabel={t.common.cancel}
+              onConfirm={handleRegenerateQr}
+              trigger={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={qrPending}
+                  aria-busy={qrPending}
+                >
+                  {qrPending ? (
+                    <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+                  ) : (
+                    <QrCode className="size-4" strokeWidth={2} aria-hidden />
+                  )}
+                  {qrPending ? t.common.pleaseWait : t.branches.regenerateQr}
+                </Button>
+              }
+            />
+          </div>
         </div>
       )}
     </Card>

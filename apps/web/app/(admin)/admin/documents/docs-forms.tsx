@@ -2,7 +2,8 @@
 
 import imageCompression from 'browser-image-compression';
 import { Loader2, Trash2, Upload } from 'lucide-react';
-import { useActionState, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { toast } from 'sonner';
 import type { Asset } from '@laundro/mod-asset';
 import type { DocumentType } from '@laundro/mod-docs';
 import type { Branch } from '@laundro/mod-org';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select } from '@/components/ui/input';
+import { uploadAdminFile, validateAdminUploadSize } from '@/lib/admin-upload';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createDocumentAction,
@@ -38,30 +40,55 @@ export function DeleteDocumentButton({
 }) {
   const { locale, t } = useI18n();
   const isTh = locale === 'th';
-  const formRef = useRef<HTMLFormElement>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const handleDelete = () => {
+    startTransition(async () => {
+      try {
+        const res = await deleteDocumentAction(documentId);
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success(isTh ? 'ลบเอกสารเรียบร้อยแล้ว' : 'Document deleted.');
+        }
+      } catch {
+        toast.error(
+          isTh ? 'ไม่สามารถลบเอกสารได้ กรุณาลองใหม่' : 'Failed to delete document.'
+        );
+      }
+    });
+  };
 
   return (
-    <form ref={formRef} action={deleteDocumentAction}>
-      <input type="hidden" name="documentId" value={documentId} />
-      <ConfirmDialog
-        destructive
-        title={isTh ? 'ยืนยันลบเอกสารนี้?' : 'Delete this document?'}
-        description={
-          isTh
-            ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
-            : `Delete "${title}" from the document vault? This action cannot be undone.`
-        }
-        confirmLabel={t.common.delete}
-        cancelLabel={t.common.cancel}
-        onConfirm={() => formRef.current?.requestSubmit()}
-        trigger={
-          <Button type="button" variant="ghost" size="sm" className="text-error">
+    <ConfirmDialog
+      destructive
+      title={isTh ? 'ยืนยันลบเอกสารนี้?' : 'Delete this document?'}
+      description={
+        isTh
+          ? `ต้องการลบ "${title}" ออกจากคลังเอกสารใช่หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`
+          : `Delete "${title}" from the document vault? This action cannot be undone.`
+      }
+      confirmLabel={t.common.delete}
+      cancelLabel={t.common.cancel}
+      onConfirm={handleDelete}
+      trigger={
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="text-error"
+        >
+          {isPending ? (
+            <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+          ) : (
             <Trash2 className="size-4" strokeWidth={2} aria-hidden />
-            {t.common.delete}
-          </Button>
-        }
-      />
-    </form>
+          )}
+          {t.common.delete}
+        </Button>
+      }
+    />
   );
 }
 
@@ -79,15 +106,57 @@ export function UploadDocumentForm({
     INITIAL_STATE
   );
   const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
+  const [docType, setDocType] = useState<DocumentType>('warranty');
+  const [assetId, setAssetId] = useState('');
+  const [title, setTitle] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [fileKey, setFileKey] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const branchAssets = assets.filter((a) => a.branchId === branchId);
+
+  useEffect(() => {
+    if (state.success) {
+      setTitle('');
+      setExpiresAt('');
+      setAssetId('');
+      setFileKey('');
+      setUploadError(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      toast.success(state.success);
+    }
+  }, [state]);
+
+  const handleBranchChange = (nextBranchId: string) => {
+    setBranchId(nextBranchId);
+    setAssetId('');
+    setFileKey('');
+    setUploadError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
 
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
     setUploadError(null);
+
+    if (!file.type.startsWith('image/')) {
+      const sizeError = validateAdminUploadSize(file.size, locale);
+      if (sizeError) {
+        setUploadError(sizeError);
+        setFileKey('');
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+        return;
+      }
+    }
+
     setUploading(true);
     try {
       let fileToUpload: Blob = file;
@@ -104,19 +173,23 @@ export function UploadDocumentForm({
         filename = 'document.webp';
       }
 
-      const form = new FormData();
-      form.append('file', fileToUpload, filename);
-      form.append('branchId', branchId || branches[0]?.id || '');
-      form.append('module', 'docs');
-
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { fileKey?: string; error?: string };
-      if (!res.ok || !data.fileKey) {
-        throw new Error(data.error ?? 'File upload failed.');
-      }
-      setFileKey(data.fileKey);
+      const uploadedKey = await uploadAdminFile({
+        file: fileToUpload,
+        filename,
+        branchId: branchId || branches[0]?.id || '',
+        module: 'docs',
+        locale,
+      });
+      setFileKey(uploadedKey);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'File upload failed.');
+      setFileKey('');
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'อัปโหลดไฟล์ไม่สำเร็จ'
+            : 'File upload failed.'
+      );
     } finally {
       setUploading(false);
     }
@@ -153,7 +226,7 @@ export function UploadDocumentForm({
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onChange={(e) => handleBranchChange(e.target.value)}
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -170,7 +243,12 @@ export function UploadDocumentForm({
           >
             {t.docs.docType} *
           </label>
-          <Select id="doc-type" name="docType" defaultValue="warranty">
+          <Select
+            id="doc-type"
+            name="docType"
+            value={docType}
+            onChange={(e) => setDocType(e.target.value as DocumentType)}
+          >
             {DOC_TYPE_KEYS.map((key) => (
               <option key={key} value={key}>
                 {t.docs.types[key]}
@@ -186,7 +264,12 @@ export function UploadDocumentForm({
           >
             {t.docs.linkedAsset}
           </label>
-          <Select id="doc-asset" name="assetId" defaultValue="">
+          <Select
+            id="doc-asset"
+            name="assetId"
+            value={assetId}
+            onChange={(e) => setAssetId(e.target.value)}
+          >
             <option value="">{isTh ? 'ไม่ระบุ (ระดับสาขา)' : 'None (Branch-level)'}</option>
             {branchAssets.map((a) => (
               <option key={a.id} value={a.id}>
@@ -208,6 +291,8 @@ export function UploadDocumentForm({
             name="title"
             type="text"
             required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
             placeholder={
               isTh
                 ? 'เช่น สัญญาเช่าร้าน สาขาสุขุมวิท 71 (2568-2571)'
@@ -223,7 +308,13 @@ export function UploadDocumentForm({
           >
             {t.docs.expiresAt}
           </label>
-          <Input id="doc-expiry" name="expiresAt" type="date" />
+          <Input
+            id="doc-expiry"
+            name="expiresAt"
+            type="date"
+            value={expiresAt}
+            onChange={(e) => setExpiresAt(e.target.value)}
+          />
         </div>
 
         <div className="sm:col-span-2">
@@ -234,10 +325,11 @@ export function UploadDocumentForm({
             {t.docs.fileLabel} *
           </label>
           <Input
+            ref={fileInputRef}
             id="doc-file"
             type="file"
             accept="application/pdf,image/*"
-            disabled={uploading}
+            disabled={uploading || isPending}
             onChange={(e) => void handleFileChange(e.target.files?.[0])}
             className="py-2.5 text-supporting"
           />
@@ -251,7 +343,7 @@ export function UploadDocumentForm({
         <div className="flex items-end">
           <Button
             type="submit"
-            disabled={uploading || !fileKey}
+            disabled={isPending || uploading || !fileKey}
             aria-busy={isPending || uploading}
             className="w-full"
           >

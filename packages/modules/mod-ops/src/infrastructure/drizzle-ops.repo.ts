@@ -17,6 +17,7 @@ import type {
   BranchCheckinTarget,
   ChecklistTemplate,
   OpsRepositoryPort,
+  ShiftDetails,
   ShiftReport,
   ShiftReportItem,
   TodayAttendanceSummary,
@@ -308,6 +309,101 @@ export class DrizzleOpsRepository implements OpsRepositoryPort {
       return row ?? null;
     } catch (error) {
       translatePgError(error, 'Failed to look up attendance log.');
+    }
+  }
+
+  async findShiftDetailsByAttendanceId(
+    orgId: string,
+    attendanceLogId: string
+  ): Promise<ShiftDetails | null> {
+    try {
+      const [attRow] = await this.db
+        .select({
+          id: attendanceLogs.id,
+          branchId: attendanceLogs.branchId,
+          branchName: branches.name,
+          userId: attendanceLogs.userId,
+          staffName: users.displayName,
+          checkInAt: attendanceLogs.checkInAt,
+          checkOutAt: attendanceLogs.checkOutAt,
+          checkInLat: attendanceLogs.checkInLat,
+          checkInLng: attendanceLogs.checkInLng,
+          distanceMeters: attendanceLogs.distanceMeters,
+          checkInPhotoKey: attendanceLogs.checkInPhotoKey,
+          checkOutPhotoKey: attendanceLogs.checkOutPhotoKey,
+        })
+        .from(attendanceLogs)
+        .innerJoin(branches, eq(attendanceLogs.branchId, branches.id))
+        .innerJoin(users, eq(attendanceLogs.userId, users.id))
+        .where(
+          and(
+            eq(attendanceLogs.orgId, orgId),
+            eq(attendanceLogs.id, attendanceLogId)
+          )
+        )
+        .limit(1);
+
+      if (!attRow) {
+        return null;
+      }
+
+      const [reportRow] = await this.db
+        .select({
+          id: shiftReports.id,
+          waterMeter: shiftReports.waterMeter,
+          electricMeter: shiftReports.electricMeter,
+          gasLevel: shiftReports.gasLevel,
+          detergentLevel: shiftReports.detergentLevel,
+          notes: shiftReports.notes,
+          submittedAt: shiftReports.submittedAt,
+        })
+        .from(shiftReports)
+        .where(
+          and(
+            eq(shiftReports.orgId, orgId),
+            eq(shiftReports.attendanceLogId, attendanceLogId)
+          )
+        )
+        .orderBy(desc(shiftReports.submittedAt))
+        .limit(1);
+
+      if (!reportRow) {
+        return {
+          attendance: attRow,
+          report: null,
+          items: [],
+        };
+      }
+
+      const itemRows = await this.db
+        .select({
+          id: shiftReportItems.id,
+          templateId: shiftReportItems.templateId,
+          templateTitle: checklistTemplates.title,
+          isChecked: shiftReportItems.isChecked,
+          photoKey: shiftReportItems.photoKey,
+          note: shiftReportItems.note,
+        })
+        .from(shiftReportItems)
+        .innerJoin(
+          checklistTemplates,
+          eq(shiftReportItems.templateId, checklistTemplates.id)
+        )
+        .where(
+          and(
+            eq(shiftReportItems.orgId, orgId),
+            eq(shiftReportItems.shiftReportId, reportRow.id)
+          )
+        )
+        .orderBy(asc(checklistTemplates.sortOrder), asc(shiftReportItems.createdAt));
+
+      return {
+        attendance: attRow,
+        report: reportRow,
+        items: itemRows,
+      };
+    } catch (error) {
+      translatePgError(error, 'Failed to load shift details.');
     }
   }
 

@@ -31,6 +31,7 @@ export function SignOutButton({
           type="button"
           variant="outline"
           size="sm"
+          disabled={isPending}
           aria-busy={isPending}
           className="min-w-11 px-2.5 sm:px-3.5"
         >

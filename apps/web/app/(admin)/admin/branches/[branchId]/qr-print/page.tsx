@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
+import { Alert } from '@/components/ui/alert';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
@@ -29,11 +30,12 @@ export default async function BranchQrPrintPage({
 }: {
   params: Promise<{ branchId: string }>;
 }) {
-  const [ctx, { branchId }, { t }] = await Promise.all([
+  const [ctx, { branchId }, { locale, t }] = await Promise.all([
     requireTenantContextOrRedirect(),
     params,
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
 
   const [branchResult, assetsResult] = await Promise.all([
     container.org.getBranchById(ctx, branchId),
@@ -89,6 +91,14 @@ export default async function BranchQrPrintPage({
           <PrintSheetButton />
         </div>
       </Card>
+
+      {assetsResult.isErr() && (
+        <Alert tone="error" className="print:hidden">
+          {isTh
+            ? 'ไม่สามารถโหลดรายการเครื่องของสาขานี้ได้ แสดงเฉพาะ QR เช็กอินประจำสาขา'
+            : assetsResult.error.message}
+        </Alert>
+      )}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-3">
         {/* Branch Check-in QR Sticker */}

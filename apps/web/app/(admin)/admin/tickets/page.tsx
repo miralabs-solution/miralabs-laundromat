@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { TicketStatus } from '@laundro/mod-asset';
+import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -18,13 +19,14 @@ export default async function AdminTicketsPage({
     searchParams,
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
 
   const statusTabs: Array<{ value?: TicketStatus; label: string }> = [
     { value: undefined, label: t.tickets.filters.all },
     { value: 'open', label: t.tickets.filters.open },
     { value: 'in_progress', label: t.tickets.filters.in_progress },
     { value: 'resolved', label: t.tickets.filters.resolved },
-    { value: 'closed', label: locale === 'th' ? 'ปิดงานแล้ว' : 'Closed' },
+    { value: 'closed', label: isTh ? 'ปิดงานแล้ว' : 'Closed' },
   ];
 
   const activeStatus =
@@ -99,23 +101,31 @@ export default async function AdminTicketsPage({
         })}
       </div>
 
-      <section className="space-y-4">
-        {tickets.length === 0 ? (
-          <Card className="border-dashed text-center">
-            <p className="text-body font-semibold text-foreground">
-              {t.tickets.noTickets}
-            </p>
-          </Card>
-        ) : (
-          tickets.map((ticket) => (
-            <AdminTicketCard
-              key={ticket.id}
-              ticket={ticket}
-              highlighted={ticketId === ticket.id}
-            />
-          ))
-        )}
-      </section>
+      {ticketsResult.isErr() ? (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดรายการแจ้งซ่อมได้ กรุณาลองใหม่อีกครั้ง'
+            : ticketsResult.error.message}
+        </Alert>
+      ) : (
+        <section className="space-y-4">
+          {tickets.length === 0 ? (
+            <Card className="border-dashed text-center">
+              <p className="text-body font-semibold text-foreground">
+                {t.tickets.noTickets}
+              </p>
+            </Card>
+          ) : (
+            tickets.map((ticket) => (
+              <AdminTicketCard
+                key={ticket.id}
+                ticket={ticket}
+                highlighted={ticketId === ticket.id}
+              />
+            ))
+          )}
+        </section>
+      )}
     </div>
   );
 }

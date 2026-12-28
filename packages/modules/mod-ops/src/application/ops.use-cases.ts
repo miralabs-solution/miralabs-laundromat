@@ -27,6 +27,7 @@ import {
   type ChecklistTemplate,
   type CreateChecklistTemplateInput,
   type OpsRepositoryPort,
+  type ShiftDetails,
   type ShiftReport,
   type ShiftReportItem,
   type SubmitShiftReportInput,
@@ -129,6 +130,30 @@ export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
         return ok(rows);
       } catch (error) {
         return err(toAppError(error, 'Failed to load today attendance logs.'));
+      }
+    },
+
+    async getShiftDetails(
+      ctx: TenantContext,
+      attendanceLogId: string
+    ): Promise<Result<ShiftDetails, AppError>> {
+      if (!attendanceLogId.trim()) {
+        return err(new ValidationError('attendanceLogId is required.'));
+      }
+      try {
+        const details = await repo.findShiftDetailsByAttendanceId(
+          ctx.orgId,
+          attendanceLogId.trim()
+        );
+        if (!details) {
+          return err(new NotFoundError('Shift record not found.'));
+        }
+        if (ctx.role === 'maid' && details.attendance.userId !== ctx.userId) {
+          return err(new ForbiddenError('You can only view your own shift details.'));
+        }
+        return ok(details);
+      } catch (error) {
+        return err(toAppError(error, 'Failed to load shift details.'));
       }
     },
     async listChecklistTemplates(

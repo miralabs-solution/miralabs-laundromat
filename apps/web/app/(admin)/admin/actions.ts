@@ -3,8 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { isAppError } from '@laundro/kernel';
-import type { AssetCategory, AssetStatus } from '@laundro/mod-asset';
+import type { AssetCategory, AssetStatus, TicketStatus } from '@laundro/mod-asset';
+import type { DocumentType } from '@laundro/mod-docs';
+import type {
+  FinanceCategory,
+  PaymentMethod,
+  TransactionType,
+} from '@laundro/mod-finance';
 import { container } from '@/lib/container';
+import { parseThbToSatang } from '@/lib/money';
 import {
   clearSessionCookie,
   requireAdminContextOrThrow,
@@ -15,6 +22,39 @@ import {
 export interface ActionState {
   error?: string;
   success?: string;
+}
+
+export interface ShiftDetailsView {
+  attendance: {
+    id: string;
+    branchId: string;
+    branchName: string;
+    staffName: string;
+    checkInAtIso: string;
+    checkOutAtIso: string | null;
+    checkInLat: string;
+    checkInLng: string;
+    distanceMeters: number;
+    checkInPhotoUrl: string | null;
+    checkOutPhotoUrl: string | null;
+  };
+  report: {
+    id: string;
+    waterMeter: string | null;
+    electricMeter: string | null;
+    gasLevel: string | null;
+    detergentLevel: string | null;
+    notes: string | null;
+    submittedAtIso: string;
+  } | null;
+  items: Array<{
+    id: string;
+    templateId: string;
+    templateTitle: string;
+    isChecked: boolean;
+    photoUrl: string | null;
+    note: string | null;
+  }>;
 }
 
 function formatError(error: unknown, fallback: string): string {
@@ -103,6 +143,7 @@ export async function createOrganizationAction(
   }
 
   revalidatePath('/admin/branches');
+  revalidatePath('/admin');
   return { success: `Organization "${result.value.organization.name}" created.` };
 }
 
@@ -161,12 +202,19 @@ export async function updateBranchAction(
   }
 }
 
-export async function regenerateBranchQrAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const branchId = String(formData.get('branchId') ?? '');
-  await container.org.regenerateBranchQrToken(ctx, branchId);
-  revalidatePath('/admin/branches');
-  revalidatePath(`/admin/branches/${branchId}/qr-print`);
+export async function regenerateBranchQrAction(branchId: string): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.org.regenerateBranchQrToken(ctx, branchId);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/branches');
+    revalidatePath(`/admin/branches/${branchId}/qr-print`);
+    return { success: 'Branch check-in QR regenerated.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to regenerate branch QR token.') };
+  }
 }
 
 export async function createAssetAction(
@@ -231,25 +279,43 @@ export async function updateAssetAction(
   }
 }
 
-export async function regenerateAssetQrAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const assetId = String(formData.get('assetId') ?? '');
-  const branchId = String(formData.get('branchId') ?? '');
-  await container.asset.regenerateAssetQrToken(ctx, assetId);
-  revalidatePath('/admin/assets');
-  if (branchId) {
-    revalidatePath(`/admin/branches/${branchId}/qr-print`);
+export async function regenerateAssetQrAction(input: {
+  assetId: string;
+  branchId: string;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.asset.regenerateAssetQrToken(ctx, input.assetId);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/assets');
+    if (input.branchId) {
+      revalidatePath(`/admin/branches/${input.branchId}/qr-print`);
+    }
+    return { success: 'Machine QR token regenerated.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to regenerate machine QR token.') };
   }
 }
 
-export async function deleteAssetAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const assetId = String(formData.get('assetId') ?? '');
-  const branchId = String(formData.get('branchId') ?? '');
-  await container.asset.deleteAsset(ctx, assetId);
-  revalidatePath('/admin/assets');
-  if (branchId) {
-    revalidatePath(`/admin/branches/${branchId}/qr-print`);
+export async function deleteAssetAction(input: {
+  assetId: string;
+  branchId: string;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.asset.deleteAsset(ctx, input.assetId);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/assets');
+    if (input.branchId) {
+      revalidatePath(`/admin/branches/${input.branchId}/qr-print`);
+    }
+    return { success: 'Asset deleted.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to delete asset.') };
   }
 }
 
@@ -322,6 +388,44 @@ export async function toggleMemberBranchAction(input: {
   }
 }
 
+export async function setStaffActiveStatusAction(input: {
+  userId: string;
+  isActive: boolean;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.org.setStaffActiveStatus(ctx, input);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/team');
+    return {
+      success: input.isActive
+        ? 'Staff account reactivated.'
+        : 'Staff account deactivated.',
+    };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to update staff account status.') };
+  }
+}
+
+export async function resetStaffPinAction(input: {
+  userId: string;
+  pin: string;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.org.resetStaffPin(ctx, input);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/team');
+    return { success: 'Staff PIN has been reset.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to reset staff PIN.') };
+  }
+}
+
 export async function createChecklistTemplateAction(
   _prevState: ActionState,
   formData: FormData
@@ -347,22 +451,116 @@ export async function createChecklistTemplateAction(
   }
 }
 
-export async function toggleChecklistTemplateAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const templateId = String(formData.get('templateId') ?? '');
-  const nextActive = formData.get('nextActive') === 'true';
-  await container.ops.updateChecklistTemplate(ctx, templateId, { isActive: nextActive });
-  revalidatePath('/admin/checklists');
+export async function toggleChecklistTemplateAction(input: {
+  templateId: string;
+  nextActive: boolean;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.ops.updateChecklistTemplate(ctx, input.templateId, {
+      isActive: input.nextActive,
+    });
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/checklists');
+    return {
+      success: input.nextActive
+        ? 'Checklist item enabled.'
+        : 'Checklist item disabled.',
+    };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to update checklist template.') };
+  }
 }
 
-export async function deleteChecklistTemplateAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const templateId = String(formData.get('templateId') ?? '');
-  await container.ops.deleteChecklistTemplate(ctx, templateId);
-  revalidatePath('/admin/checklists');
+export async function deleteChecklistTemplateAction(
+  templateId: string
+): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.ops.deleteChecklistTemplate(ctx, templateId);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/checklists');
+    return { success: 'Checklist item deleted.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to delete checklist template.') };
+  }
 }
 
-import type { TicketStatus } from '@laundro/mod-asset';
+export async function getShiftDetailsAction(
+  attendanceLogId: string
+): Promise<{ error?: string; details?: ShiftDetailsView }> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.ops.getShiftDetails(ctx, attendanceLogId);
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+
+    const { attendance, report, items } = result.value;
+    const storage = container.scopedStorage(ctx.orgId);
+
+    const [checkInPhotoUrl, checkOutPhotoUrl, itemViews] = await Promise.all([
+      attendance.checkInPhotoKey
+        ? storage
+            .getSignedUrl('shop-media', attendance.checkInPhotoKey, 3600)
+            .catch(() => null)
+        : Promise.resolve(null),
+      attendance.checkOutPhotoKey
+        ? storage
+            .getSignedUrl('shop-media', attendance.checkOutPhotoKey, 3600)
+            .catch(() => null)
+        : Promise.resolve(null),
+      Promise.all(
+        items.map(async (item) => ({
+          id: item.id,
+          templateId: item.templateId,
+          templateTitle: item.templateTitle,
+          isChecked: item.isChecked,
+          note: item.note,
+          photoUrl: item.photoKey
+            ? await storage.getSignedUrl('shop-media', item.photoKey, 3600).catch(() => null)
+            : null,
+        }))
+      ),
+    ]);
+
+    return {
+      details: {
+        attendance: {
+          id: attendance.id,
+          branchId: attendance.branchId,
+          branchName: attendance.branchName,
+          staffName: attendance.staffName,
+          checkInAtIso: attendance.checkInAt.toISOString(),
+          checkOutAtIso: attendance.checkOutAt ? attendance.checkOutAt.toISOString() : null,
+          checkInLat: attendance.checkInLat,
+          checkInLng: attendance.checkInLng,
+          distanceMeters: attendance.distanceMeters,
+          checkInPhotoUrl,
+          checkOutPhotoUrl,
+        },
+        report: report
+          ? {
+              id: report.id,
+              waterMeter: report.waterMeter,
+              electricMeter: report.electricMeter,
+              gasLevel: report.gasLevel,
+              detergentLevel: report.detergentLevel,
+              notes: report.notes,
+              submittedAtIso: report.submittedAt.toISOString(),
+            }
+          : null,
+        items: itemViews,
+      },
+    };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to load shift details.') };
+  }
+}
 
 export async function updateTicketStatusAction(
   _prevState: ActionState,
@@ -384,8 +582,6 @@ export async function updateTicketStatusAction(
     return { error: formatError(error, 'Failed to update ticket status.') };
   }
 }
-
-import { parseThbToSatang } from '@/lib/money';
 
 export async function resolveTicketAction(
   _prevState: ActionState,
@@ -413,13 +609,6 @@ export async function resolveTicketAction(
     return { error: formatError(error, 'Failed to resolve ticket.') };
   }
 }
-
-import type { DocumentType } from '@laundro/mod-docs';
-import type {
-  FinanceCategory,
-  PaymentMethod,
-  TransactionType,
-} from '@laundro/mod-finance';
 
 export async function createTransactionAction(
   _prevState: ActionState,
@@ -485,10 +674,17 @@ export async function createDocumentAction(
   }
 }
 
-export async function deleteDocumentAction(formData: FormData): Promise<void> {
-  const ctx = await requireAdminContextOrThrow();
-  const documentId = String(formData.get('documentId') ?? '').trim();
-  await container.docs.deleteDocument(ctx, documentId);
-  revalidatePath('/admin/documents');
-  revalidatePath('/admin');
+export async function deleteDocumentAction(documentId: string): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = await container.docs.deleteDocument(ctx, documentId.trim());
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+    revalidatePath('/admin/documents');
+    revalidatePath('/admin');
+    return { success: 'Document deleted.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to delete document.') };
+  }
 }

@@ -1,13 +1,30 @@
 'use client';
 
-import { CheckCircle2, Loader2 } from 'lucide-react';
-import { useActionState, useRef } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ImageOff,
+  Loader2,
+} from 'lucide-react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { TicketSeverity, TicketStatus } from '@laundro/mod-asset';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
@@ -56,14 +73,46 @@ export function AdminTicketCard({
   );
   const resolveFormRef = useRef<HTMLFormElement>(null);
 
+  const [selectedStatus, setSelectedStatus] = useState<TicketStatus>(ticket.status);
+  const [repairCostThb, setRepairCostThb] = useState(
+    (ticket.repairCostSatang / 100).toFixed(2)
+  );
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    setSelectedStatus(ticket.status);
+  }, [ticket.status]);
+
+  useEffect(() => {
+    setRepairCostThb((ticket.repairCostSatang / 100).toFixed(2));
+  }, [ticket.repairCostSatang]);
+
+  useEffect(() => {
+    if (statusState.success) {
+      toast.success(statusState.success);
+    }
+  }, [statusState]);
+
+  useEffect(() => {
+    if (resolveState.success) {
+      toast.success(resolveState.success);
+    }
+  }, [resolveState]);
+
   const feedbackError = statusState.error ?? resolveState.error;
   const feedbackSuccess = statusState.success ?? resolveState.success;
+  const isAlreadyResolved = ticket.status === 'resolved' || ticket.status === 'closed';
+
   const statusLabels: Record<TicketStatus, string> = {
     open: t.tickets.filters.open,
     in_progress: t.tickets.filters.in_progress,
     resolved: t.tickets.filters.resolved,
     closed: isTh ? 'ปิดงานแล้ว' : 'Closed',
   };
+
+  const activePhotoUrl =
+    lightboxIdx !== null ? ticket.signedPhotoUrls[lightboxIdx] ?? null : null;
 
   return (
     <Card className={highlighted ? 'border-primary ring-2 ring-primary/20' : undefined}>
@@ -102,19 +151,38 @@ export function AdminTicketCard({
       {ticket.signedPhotoUrls.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2.5">
           {ticket.signedPhotoUrls.map((url, idx) => (
-            <a
+            <button
               key={url}
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="block overflow-hidden rounded-md border border-border"
+              type="button"
+              onClick={() => setLightboxIdx(idx)}
+              className="group relative block h-24 w-24 overflow-hidden rounded-md border border-border bg-muted text-left transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              aria-label={
+                isTh
+                  ? `เปิดดูรูปใบแจ้งซ่อมที่ ${idx + 1}`
+                  : `View ticket photo ${idx + 1}`
+              }
             >
-              <img
-                src={url}
-                alt={`Ticket photo ${idx + 1}`}
-                className="h-24 w-24 object-cover"
-              />
-            </a>
+              {brokenImages[idx] ? (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-caption text-muted-foreground">
+                  <ImageOff className="size-5" strokeWidth={2} aria-hidden />
+                  <span className="text-[11px] leading-tight">
+                    {isTh ? 'โหลดรูปไม่ได้' : 'Image unavailable'}
+                  </span>
+                </div>
+              ) : (
+                <img
+                  src={url}
+                  alt={`Ticket photo ${idx + 1}`}
+                  onError={() =>
+                    setBrokenImages((prev) => ({
+                      ...prev,
+                      [idx]: true,
+                    }))
+                  }
+                  className="h-24 w-24 object-cover"
+                />
+              )}
+            </button>
           ))}
         </div>
       )}
@@ -137,14 +205,24 @@ export function AdminTicketCard({
             <label className="mb-1 block text-caption font-semibold text-muted-foreground">
               {t.common.status}
             </label>
-            <Select name="status" defaultValue={ticket.status} className="w-44">
+            <Select
+              name="status"
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value as TicketStatus)}
+              className="w-44"
+            >
               <option value="open">{statusLabels.open}</option>
               <option value="in_progress">{statusLabels.in_progress}</option>
               <option value="resolved">{statusLabels.resolved}</option>
               <option value="closed">{statusLabels.closed}</option>
             </Select>
           </div>
-          <Button type="submit" variant="outline" aria-busy={statusPending}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={statusPending}
+            aria-busy={statusPending}
+          >
             {statusPending && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
             {statusPending ? t.common.saving : t.common.save}
           </Button>
@@ -161,7 +239,9 @@ export function AdminTicketCard({
               type="number"
               min="0"
               step="0.01"
-              defaultValue={(ticket.repairCostSatang / 100).toFixed(2)}
+              value={repairCostThb}
+              onChange={(e) => setRepairCostThb(e.target.value)}
+              disabled={isAlreadyResolved || resolvePending}
               className="w-36 tabular-nums"
             />
           </div>
@@ -176,18 +256,123 @@ export function AdminTicketCard({
             cancelLabel={t.common.cancel}
             onConfirm={() => resolveFormRef.current?.requestSubmit()}
             trigger={
-              <Button type="button" aria-busy={resolvePending}>
+              <Button
+                type="button"
+                disabled={resolvePending || isAlreadyResolved}
+                aria-busy={resolvePending}
+              >
                 {resolvePending ? (
                   <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
                 ) : (
                   <CheckCircle2 className="size-5" strokeWidth={2} aria-hidden />
                 )}
-                {resolvePending ? t.common.saving : t.tickets.resolveTicket}
+                {resolvePending
+                  ? t.common.saving
+                  : isAlreadyResolved
+                    ? statusLabels[ticket.status]
+                    : t.tickets.resolveTicket}
               </Button>
             }
           />
         </form>
       </div>
+
+      {/* Photo Lightbox Dialog */}
+      <Dialog
+        open={lightboxIdx !== null}
+        onOpenChange={(open) => {
+          if (!open) setLightboxIdx(null);
+        }}
+      >
+        <DialogContent className="max-w-3xl" closeLabel={t.common.close}>
+          <DialogHeader>
+            <DialogTitle>{ticket.title}</DialogTitle>
+            <DialogDescription>
+              {lightboxIdx !== null
+                ? `${isTh ? 'รูปที่' : 'Photo'} ${lightboxIdx + 1} / ${ticket.signedPhotoUrls.length}`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="flex items-center justify-center bg-muted/40">
+            {activePhotoUrl && lightboxIdx !== null && !brokenImages[lightboxIdx] ? (
+              <img
+                src={activePhotoUrl}
+                alt={`Ticket photo ${lightboxIdx + 1}`}
+                onError={() =>
+                  setBrokenImages((prev) => ({
+                    ...prev,
+                    [lightboxIdx]: true,
+                  }))
+                }
+                className="max-h-[65dvh] w-auto max-w-full rounded-md object-contain"
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-supporting text-muted-foreground">
+                <ImageOff className="size-8" strokeWidth={2} aria-hidden />
+                <p>
+                  {isTh
+                    ? 'ไม่สามารถแสดงรูปภาพนี้ได้ ลิงก์อาจหมดอายุ'
+                    : 'Unable to display this image. The signed link may have expired.'}
+                </p>
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter className="items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              {ticket.signedPhotoUrls.length > 1 && lightboxIdx !== null && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setLightboxIdx(
+                        (lightboxIdx - 1 + ticket.signedPhotoUrls.length) %
+                          ticket.signedPhotoUrls.length
+                      )
+                    }
+                  >
+                    <ChevronLeft className="size-4" strokeWidth={2} aria-hidden />
+                    {isTh ? 'ก่อนหน้า' : 'Prev'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setLightboxIdx((lightboxIdx + 1) % ticket.signedPhotoUrls.length)
+                    }
+                  >
+                    {isTh ? 'ถัดไป' : 'Next'}
+                    <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
+                  </Button>
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {activePhotoUrl && (
+                <a
+                  href={activePhotoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonClasses({ variant: 'outline', size: 'sm' })}
+                >
+                  <ExternalLink className="size-4" strokeWidth={2} aria-hidden />
+                  {isTh ? 'เปิดแท็บใหม่' : 'Open original'}
+                </a>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setLightboxIdx(null)}
+              >
+                {t.common.close}
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

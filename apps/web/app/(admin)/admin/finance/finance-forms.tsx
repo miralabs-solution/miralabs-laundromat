@@ -2,14 +2,17 @@
 
 import imageCompression from 'browser-image-compression';
 import { Loader2, Plus } from 'lucide-react';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { TicketWithDetails } from '@laundro/mod-asset';
-import type { FinanceCategory } from '@laundro/mod-finance';
+import type { FinanceCategory, PaymentMethod, TransactionType } from '@laundro/mod-finance';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
+import { uploadAdminFile } from '@/lib/admin-upload';
+import { getBangkokIsoDate } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { createTransactionAction, type ActionState } from '../actions';
 
@@ -44,9 +47,46 @@ export function QuickAddTransactionForm({
     INITIAL_STATE
   );
   const [branchId, setBranchId] = useState(defaultBranchId ?? branches[0]?.id ?? '');
+  const [type, setType] = useState<TransactionType>('income');
+  const [category, setCategory] = useState<FinanceCategory>('coin_collection');
+  const [amountThb, setAmountThb] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [occurredAt, setOccurredAt] = useState(() => getBangkokIsoDate());
+  const [relatedTicketId, setRelatedTicketId] = useState('');
+  const [note, setNote] = useState('');
   const [receiptPhotoKey, setReceiptPhotoKey] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (defaultBranchId) {
+      setBranchId(defaultBranchId);
+    }
+  }, [defaultBranchId]);
+
+  useEffect(() => {
+    if (state.success) {
+      setAmountThb('');
+      setRelatedTicketId('');
+      setNote('');
+      setReceiptPhotoKey('');
+      setUploadError(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      toast.success(state.success);
+    }
+  }, [state]);
+
+  const handleBranchChange = (nextBranchId: string) => {
+    setBranchId(nextBranchId);
+    setReceiptPhotoKey('');
+    setUploadError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
 
   const handleReceiptChange = async (file: File | undefined) => {
     if (!file) return;
@@ -61,19 +101,23 @@ export function QuickAddTransactionForm({
         initialQuality: 0.75,
       });
 
-      const form = new FormData();
-      form.append('file', compressed, 'receipt.webp');
-      form.append('branchId', branchId || branches[0]?.id || '');
-      form.append('module', 'finance');
-
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { fileKey?: string; error?: string };
-      if (!res.ok || !data.fileKey) {
-        throw new Error(data.error ?? 'Receipt upload failed.');
-      }
-      setReceiptPhotoKey(data.fileKey);
+      const uploadedKey = await uploadAdminFile({
+        file: compressed,
+        filename: 'receipt.webp',
+        branchId: branchId || branches[0]?.id || '',
+        module: 'finance',
+        locale,
+      });
+      setReceiptPhotoKey(uploadedKey);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Receipt upload failed.');
+      setReceiptPhotoKey('');
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : isTh
+            ? 'อัปโหลดรูปใบเสร็จไม่สำเร็จ'
+            : 'Receipt upload failed.'
+      );
     } finally {
       setUploading(false);
     }
@@ -110,7 +154,7 @@ export function QuickAddTransactionForm({
             name="branchId"
             required
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onChange={(e) => handleBranchChange(e.target.value)}
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -127,7 +171,12 @@ export function QuickAddTransactionForm({
           >
             {t.finance.type} *
           </label>
-          <Select id="tx-type" name="type" defaultValue="income">
+          <Select
+            id="tx-type"
+            name="type"
+            value={type}
+            onChange={(e) => setType(e.target.value as TransactionType)}
+          >
             <option value="income">{t.finance.income}</option>
             <option value="expense">{t.finance.expense}</option>
           </Select>
@@ -140,7 +189,12 @@ export function QuickAddTransactionForm({
           >
             {t.finance.category} *
           </label>
-          <Select id="tx-category" name="category" defaultValue="coin_collection">
+          <Select
+            id="tx-category"
+            name="category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as FinanceCategory)}
+          >
             {CATEGORY_KEYS.map((key) => (
               <option key={key} value={key}>
                 {t.finance.categories[key]}
@@ -163,6 +217,8 @@ export function QuickAddTransactionForm({
             min="0.01"
             step="0.01"
             required
+            value={amountThb}
+            onChange={(e) => setAmountThb(e.target.value)}
             placeholder="1250.00"
             className="tabular-nums"
           />
@@ -175,7 +231,12 @@ export function QuickAddTransactionForm({
           >
             {isTh ? 'ช่องทางชำระเงิน' : 'Payment Method'}
           </label>
-          <Select id="tx-method" name="paymentMethod" defaultValue="cash">
+          <Select
+            id="tx-method"
+            name="paymentMethod"
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+          >
             <option value="cash">{isTh ? 'เงินสด / ตู้เหรียญ' : 'Cash / Coin Box'}</option>
             <option value="qr_transfer">{isTh ? 'พร้อมเพย์ / QR' : 'PromptPay / QR'}</option>
             <option value="bank_transfer">{isTh ? 'โอนผ่านธนาคาร' : 'Bank Transfer'}</option>
@@ -195,7 +256,8 @@ export function QuickAddTransactionForm({
             id="tx-date"
             name="occurredAt"
             type="date"
-            defaultValue={new Date().toISOString().slice(0, 10)}
+            value={occurredAt}
+            onChange={(e) => setOccurredAt(e.target.value)}
           />
         </div>
 
@@ -206,7 +268,12 @@ export function QuickAddTransactionForm({
           >
             {isTh ? 'เชื่อมโยงใบแจ้งซ่อม (ไม่บังคับ)' : 'Related Ticket (Optional)'}
           </label>
-          <Select id="tx-ticket" name="relatedTicketId" defaultValue="">
+          <Select
+            id="tx-ticket"
+            name="relatedTicketId"
+            value={relatedTicketId}
+            onChange={(e) => setRelatedTicketId(e.target.value)}
+          >
             <option value="">{isTh ? 'ไม่ระบุ' : 'None'}</option>
             {tickets.map((ticket) => (
               <option key={ticket.id} value={ticket.id}>
@@ -225,10 +292,11 @@ export function QuickAddTransactionForm({
             {t.finance.receiptPhoto}
           </label>
           <Input
+            ref={fileInputRef}
             id="tx-receipt"
             type="file"
             accept="image/*"
-            disabled={uploading}
+            disabled={uploading || isPending}
             onChange={(e) => void handleReceiptChange(e.target.files?.[0])}
             className="py-2.5 text-supporting"
           />
@@ -250,6 +318,8 @@ export function QuickAddTransactionForm({
             id="tx-note"
             name="note"
             type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
             placeholder={
               isTh
                 ? 'เช่น เก็บเหรียญตู้ซัก #1-#6 ประจำสัปดาห์'
@@ -261,7 +331,7 @@ export function QuickAddTransactionForm({
         <div className="flex items-end">
           <Button
             type="submit"
-            disabled={uploading}
+            disabled={isPending || uploading}
             aria-busy={isPending || uploading}
             className="w-full"
           >

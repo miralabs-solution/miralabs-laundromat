@@ -1,16 +1,37 @@
 'use client';
 
-import { Check, Copy, Link2, Loader2, Plus } from 'lucide-react';
-import { useActionState, useState, useTransition } from 'react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  Loader2,
+  Plus,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
+import { useActionState, useEffect, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createMaidInviteAction,
+  resetStaffPinAction,
+  setStaffActiveStatusAction,
   toggleMemberBranchAction,
   type InviteActionState,
 } from '../actions';
@@ -24,7 +45,18 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
     createMaidInviteAction,
     INITIAL_STATE
   );
+  const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
+  const [displayName, setDisplayName] = useState('');
+  const [phone, setPhone] = useState('');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (state.success) {
+      setDisplayName('');
+      setPhone('');
+      toast.success(state.success);
+    }
+  }, [state]);
 
   const handleCopy = async () => {
     if (!state.inviteUrl) return;
@@ -34,7 +66,11 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
       toast.success(t.team.copied);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Clipboard API unavailable
+      toast.error(
+        isTh
+          ? 'ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาคัดลอกลิงก์จากช่องข้อความด้วยตนเอง'
+          : 'Could not copy automatically. Please copy the link manually.'
+      );
     }
   };
 
@@ -61,7 +97,13 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
           >
             {t.team.selectBranch} *
           </label>
-          <Select id="invite-branch" name="branchId" required defaultValue={branches[0]?.id ?? ''}>
+          <Select
+            id="invite-branch"
+            name="branchId"
+            required
+            value={branchId}
+            onChange={(e) => setBranchId(e.target.value)}
+          >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -81,6 +123,8 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
             id="invite-name"
             name="displayName"
             type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
             placeholder={isTh ? 'คุณนก' : 'Khun Nok'}
           />
         </div>
@@ -92,11 +136,23 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
           >
             {t.auth.phone} ({t.common.optional})
           </label>
-          <Input id="invite-phone" name="phone" type="tel" placeholder="0891234567" />
+          <Input
+            id="invite-phone"
+            name="phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="0891234567"
+          />
         </div>
 
         <div className="flex items-end">
-          <Button type="submit" aria-busy={isPending} className="w-full">
+          <Button
+            type="submit"
+            disabled={isPending}
+            aria-busy={isPending}
+            className="w-full"
+          >
             {isPending ? (
               <Loader2 className="size-5 animate-spin" strokeWidth={2} aria-hidden />
             ) : (
@@ -136,14 +192,16 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
 
 export function MemberBranchAssigner({
   userId,
+  memberName,
   assignedBranchIds,
   branches,
 }: {
   userId: string;
+  memberName: string;
   assignedBranchIds: string[];
   branches: Array<{ id: string; name: string }>;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isTh = locale === 'th';
   const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -154,15 +212,24 @@ export function MemberBranchAssigner({
 
   const assignedSet = new Set(assignedBranchIds);
 
-  const handleToggle = (branchId: string, assigned: boolean) => {
+  const performToggle = (branchId: string, assigned: boolean) => {
     setPendingBranchId(branchId);
     startTransition(async () => {
-      const res = await toggleMemberBranchAction({ userId, branchId, assigned });
-      setPendingBranchId(null);
-      if (res.error) {
-        toast.error(res.error);
-      } else {
-        toast.success(isTh ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Branch assignment updated.');
+      try {
+        const res = await toggleMemberBranchAction({ userId, branchId, assigned });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success(isTh ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Branch assignment updated.');
+        }
+      } catch {
+        toast.error(
+          isTh
+            ? 'เกิดข้อผิดพลาดในการอัปเดตสาขา กรุณาลองใหม่อีกครั้ง'
+            : 'Network error while updating branch assignment. Please try again.'
+        );
+      } finally {
+        setPendingBranchId(null);
       }
     });
   };
@@ -172,14 +239,16 @@ export function MemberBranchAssigner({
       {branches.map((branch) => {
         const assigned = assignedSet.has(branch.id);
         const busy = pendingBranchId === branch.id;
-        return (
+        const isLastAssignedBranch = assigned && assignedBranchIds.length === 1;
+
+        const chipButton = (
           <button
             key={branch.id}
             type="button"
             disabled={Boolean(pendingBranchId)}
-            onClick={() => handleToggle(branch.id, assigned)}
+            onClick={isLastAssignedBranch ? undefined : () => performToggle(branch.id, assigned)}
             aria-pressed={assigned}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-semibold transition-colors duration-150 ${
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
               assigned
                 ? 'border-primary bg-ice text-primary-strong hover:bg-ice/80'
                 : 'border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -195,7 +264,230 @@ export function MemberBranchAssigner({
             <span>{branch.name}</span>
           </button>
         );
+
+        if (isLastAssignedBranch) {
+          return (
+            <ConfirmDialog
+              key={branch.id}
+              destructive
+              title={
+                isTh
+                  ? `ถอดสาขาสุดท้ายของ ${memberName} ใช่หรือไม่?`
+                  : `Remove ${memberName}'s last assigned branch?`
+              }
+              description={
+                isTh
+                  ? `หากถอดสาขา "${branch.name}" ออก พนักงานคนนี้จะไม่มีสาขาจำกัด และระบบจะอนุญาตให้เช็กอินได้ทุกสาขาในองค์กร`
+                  : `Removing "${branch.name}" leaves no branch restriction — this staff member will be able to check in at all active branches in your organization.`
+              }
+              confirmLabel={isTh ? 'ยืนยันถอดสาขา' : 'Remove Branch'}
+              cancelLabel={t.common.cancel}
+              onConfirm={() => performToggle(branch.id, true)}
+              trigger={chipButton}
+            />
+          );
+        }
+
+        return chipButton;
       })}
+    </div>
+  );
+}
+
+export function StaffAccountControls({
+  userId,
+  memberName,
+  isActive,
+}: {
+  userId: string;
+  memberName: string;
+  isActive: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const isTh = locale === 'th';
+  const [statusPending, startStatusTransition] = useTransition();
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinValue, setPinValue] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinPending, startPinTransition] = useTransition();
+
+  const handleToggleActive = (nextActive: boolean) => {
+    startStatusTransition(async () => {
+      try {
+        const res = await setStaffActiveStatusAction({
+          userId,
+          isActive: nextActive,
+        });
+        if (res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success(
+            nextActive
+              ? isTh
+                ? `เปิดใช้งานบัญชี ${memberName} แล้ว`
+                : `${memberName} reactivated.`
+              : isTh
+                ? `ปิดใช้งานบัญชี ${memberName} แล้ว`
+                : `${memberName} deactivated.`
+          );
+        }
+      } catch {
+        toast.error(
+          isTh ? 'ไม่สามารถอัปเดตสถานะบัญชีได้' : 'Failed to update staff account status.'
+        );
+      }
+    });
+  };
+
+  const handleResetPin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = pinValue.trim();
+    if (!/^\d{4,6}$/.test(cleaned)) {
+      setPinError(
+        isTh ? 'กรุณากรอกรหัส PIN ตัวเลข 4–6 หลัก' : 'PIN must be 4 to 6 numeric digits.'
+      );
+      return;
+    }
+    setPinError(null);
+    startPinTransition(async () => {
+      try {
+        const res = await resetStaffPinAction({ userId, pin: cleaned });
+        if (res.error) {
+          setPinError(res.error);
+        } else {
+          toast.success(
+            isTh
+              ? `รีเซ็ตรหัส PIN สำหรับ ${memberName} เรียบร้อยแล้ว`
+              : `PIN reset for ${memberName}.`
+          );
+          setPinValue('');
+          setPinOpen(false);
+        }
+      } catch {
+        setPinError(
+          isTh ? 'ไม่สามารถรีเซ็ต PIN ได้ กรุณาลองใหม่' : 'Failed to reset PIN. Please try again.'
+        );
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={statusPending || pinPending}
+        onClick={() => {
+          setPinValue('');
+          setPinError(null);
+          setPinOpen(true);
+        }}
+      >
+        <KeyRound className="size-4" strokeWidth={2} aria-hidden />
+        {isTh ? 'รีเซ็ต PIN' : 'Reset PIN'}
+      </Button>
+
+      {isActive ? (
+        <ConfirmDialog
+          destructive
+          title={
+            isTh ? `ปิดใช้งานบัญชี ${memberName}?` : `Deactivate ${memberName}?`
+          }
+          description={
+            isTh
+              ? 'พนักงานที่ถูกปิดใช้งานจะไม่สามารถเข้าสู่ระบบด้วยรหัส PIN ได้อีกจนกว่าจะเปิดใช้งานใหม่'
+              : 'Deactivated staff will no longer be able to sign in with their PIN until reactivated.'
+          }
+          confirmLabel={isTh ? 'ปิดใช้งาน' : 'Deactivate'}
+          cancelLabel={t.common.cancel}
+          onConfirm={() => handleToggleActive(false)}
+          trigger={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={statusPending || pinPending}
+              aria-busy={statusPending}
+              className="text-error hover:bg-error-soft hover:text-error"
+            >
+              {statusPending ? (
+                <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+              ) : (
+                <UserX className="size-4" strokeWidth={2} aria-hidden />
+              )}
+              {isTh ? 'ปิดใช้งาน' : 'Deactivate'}
+            </Button>
+          }
+        />
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={statusPending || pinPending}
+          aria-busy={statusPending}
+          onClick={() => handleToggleActive(true)}
+        >
+          {statusPending ? (
+            <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
+          ) : (
+            <UserCheck className="size-4" strokeWidth={2} aria-hidden />
+          )}
+          {isTh ? 'เปิดใช้งานอีกครั้ง' : 'Reactivate'}
+        </Button>
+      )}
+
+      <Dialog open={pinOpen} onOpenChange={setPinOpen}>
+        <DialogContent className="max-w-sm" closeLabel={t.common.close}>
+          <DialogHeader>
+            <DialogTitle>
+              {isTh ? 'ตั้งรหัส PIN ใหม่' : 'Reset Staff PIN'}
+            </DialogTitle>
+            <DialogDescription>{memberName}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleResetPin}>
+            <DialogBody className="space-y-3">
+              {pinError && <Alert tone="error">{pinError}</Alert>}
+              <div>
+                <label
+                  htmlFor={`reset-pin-${userId}`}
+                  className="mb-1.5 block text-supporting font-semibold text-foreground"
+                >
+                  {t.auth.pin}
+                </label>
+                <Input
+                  id={`reset-pin-${userId}`}
+                  type="password"
+                  inputMode="numeric"
+                  pattern="\d{4,6}"
+                  minLength={4}
+                  maxLength={6}
+                  required
+                  value={pinValue}
+                  onChange={(e) => setPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="1234"
+                  autoComplete="new-password"
+                />
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pinPending}
+                onClick={() => setPinOpen(false)}
+              >
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={pinPending} aria-busy={pinPending}>
+                {pinPending && <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />}
+                {pinPending ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

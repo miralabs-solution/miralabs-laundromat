@@ -20,6 +20,8 @@ import {
   createMaidInviteInputSchema,
   createOrganizationSchema,
   registerMaidFromInviteSchema,
+  resetStaffPinSchema,
+  setStaffActiveStatusSchema,
   updateBranchSchema,
   upsertMembershipSchema,
   type AssignBranchInput,
@@ -35,6 +37,8 @@ import {
   type OrgRepositoryPort,
   type Organization,
   type RegisterMaidFromInviteInput,
+  type ResetStaffPinInput,
+  type SetStaffActiveStatusInput,
   type TeamMemberSummary,
   type UpdateBranchInput,
   type UpsertMembershipInput,
@@ -384,6 +388,99 @@ export function createOrgUseCases({
         return ok(members);
       } catch (error) {
         return err(toAppError(error, 'Failed to list team members.'));
+      }
+    },
+
+    async setStaffActiveStatus(
+      ctx: TenantContext,
+      input: SetStaffActiveStatusInput
+    ): Promise<Result<{ userId: string; isActive: boolean }, AppError>> {
+      try {
+        assertCanManageBranch(ctx);
+      } catch (error) {
+        return err(toAppError(error, 'Forbidden'));
+      }
+
+      const parsed = setStaffActiveStatusSchema.safeParse(input);
+      if (!parsed.success) {
+        return err(
+          new ValidationError(
+            parsed.error.issues[0]?.message ?? 'Invalid staff status input',
+            parsed.error
+          )
+        );
+      }
+
+      if (parsed.data.userId === ctx.userId) {
+        return err(new ValidationError('You cannot deactivate your own account.'));
+      }
+
+      try {
+        const targetRole = await repo.findMemberRoleInOrg(ctx.orgId, parsed.data.userId);
+        if (!targetRole) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        if (targetRole === 'owner') {
+          return err(new ForbiddenError('Owner accounts cannot be deactivated.'));
+        }
+
+        const updated = await repo.setUserActiveStatus(
+          ctx.orgId,
+          parsed.data.userId,
+          parsed.data.isActive
+        );
+        if (!updated) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        return ok({ userId: parsed.data.userId, isActive: parsed.data.isActive });
+      } catch (error) {
+        return err(toAppError(error, 'Failed to update staff account status.'));
+      }
+    },
+
+    async resetStaffPin(
+      ctx: TenantContext,
+      input: ResetStaffPinInput
+    ): Promise<Result<{ userId: string }, AppError>> {
+      try {
+        assertCanManageBranch(ctx);
+      } catch (error) {
+        return err(toAppError(error, 'Forbidden'));
+      }
+
+      if (!maidCrypto) {
+        return err(
+          new AppError('EXTERNAL_PROVIDER_ERROR', 'Maid crypto service is not configured.')
+        );
+      }
+
+      const parsed = resetStaffPinSchema.safeParse(input);
+      if (!parsed.success) {
+        return err(
+          new ValidationError(
+            parsed.error.issues[0]?.message ?? 'PIN must be 4 to 6 digits',
+            parsed.error
+          )
+        );
+      }
+
+      try {
+        const targetRole = await repo.findMemberRoleInOrg(ctx.orgId, parsed.data.userId);
+        if (!targetRole) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        if (targetRole === 'owner') {
+          return err(new ForbiddenError('Owner accounts do not use staff PINs.'));
+        }
+
+        const pinHash = maidCrypto.hashPin(parsed.data.pin);
+        const updated = await repo.updateUserPinHash(ctx.orgId, parsed.data.userId, pinHash);
+        if (!updated) {
+          return err(new NotFoundError('Team member not found in your organization.'));
+        }
+        return ok({ userId: parsed.data.userId });
+      } catch (error) {
+        return err(toAppError(error, 'Failed to reset staff PIN.'));
       }
     },
 

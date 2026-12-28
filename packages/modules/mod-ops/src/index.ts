@@ -12,6 +12,8 @@ export type {
   CheckOutInput,
   ChecklistTemplate,
   CreateChecklistTemplateInput,
+  ShiftDetails,
+  ShiftDetailsItem,
   ShiftReport,
   ShiftReportItem,
   SubmitShiftReportInput,

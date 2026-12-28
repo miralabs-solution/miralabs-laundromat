@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -10,10 +11,12 @@ import {
 } from './branch-forms';
 
 export default async function BranchesPage() {
-  const [authUser, { t }] = await Promise.all([
+  const [authUser, { locale, t }] = await Promise.all([
     resolveAuthenticatedUser(),
     getServerI18n(),
   ]);
+  const isTh = locale === 'th';
+
   if (!authUser) {
     redirect('/admin/login');
   }
@@ -51,24 +54,36 @@ export default async function BranchesPage() {
             {t.branches.subtitle}
           </p>
         </div>
-        <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
-          {branches.length} {t.nav.branches}
-        </span>
+        {branchesResult.isOk() && (
+          <span className="rounded-full border border-border bg-paper px-3 py-1 text-caption font-semibold tabular-nums text-muted-foreground">
+            {branches.length} {t.nav.branches}
+          </span>
+        )}
       </div>
+
+      {branchesResult.isErr() && (
+        <Alert tone="error">
+          {isTh
+            ? 'ไม่สามารถโหลดรายการสาขาได้ กรุณาลองใหม่อีกครั้ง'
+            : branchesResult.error.message}
+        </Alert>
+      )}
 
       <CreateBranchForm />
 
-      <section className="space-y-4">
-        {branches.length === 0 ? (
-          <Card className="border-dashed text-center">
-            <p className="text-body font-semibold text-foreground">
-              {t.branches.noBranchesYet}
-            </p>
-          </Card>
-        ) : (
-          branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)
-        )}
-      </section>
+      {branchesResult.isOk() && (
+        <section className="space-y-4">
+          {branches.length === 0 ? (
+            <Card className="border-dashed text-center">
+              <p className="text-body font-semibold text-foreground">
+                {t.branches.noBranchesYet}
+              </p>
+            </Card>
+          ) : (
+            branches.map((branch) => <BranchCard key={branch.id} branch={branch} />)
+          )}
+        </section>
+      )}
     </div>
   );
 }
