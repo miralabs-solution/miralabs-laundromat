@@ -21,6 +21,8 @@ export type {
   OrgMembership,
   Organization,
   RegisterMaidFromInviteInput,
+  ResetStaffPinInput,
+  SetStaffActiveStatusInput,
   TeamMemberSummary,
   UpdateBranchInput,
   UpsertMembershipInput,
@@ -32,6 +34,8 @@ export {
   createMaidInviteInputSchema,
   createOrganizationSchema,
   registerMaidFromInviteSchema,
+  resetStaffPinSchema,
+  setStaffActiveStatusSchema,
   updateBranchSchema,
   upsertMembershipSchema,
 } from './domain/org.types.js';
