@@ -11,7 +11,7 @@ import { loginMaidByPinAction, type MaidActionState } from '../actions';
 
 const INITIAL_STATE: MaidActionState = {};
 
-export function MaidPinLoginForm() {
+export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) {
   const { t } = useI18n();
   const [state, dispatch, isPending] = useActionState(
     loginMaidByPinAction,
@@ -35,6 +35,7 @@ export function MaidPinLoginForm() {
       )}
 
       <form action={dispatch} className="mt-6 space-y-4">
+        <input type="hidden" name="next" value={nextPath} />
         <div>
           <label
             htmlFor="maid-phone"

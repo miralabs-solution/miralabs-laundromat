@@ -244,4 +244,49 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
       expect(res.value.attendance.branchId).toBe(uuidBranchId);
     }
   });
+
+  it('resolves branch from valid check-in QR token within tenant scope', async () => {
+    const { useCases, repo } = createMockDeps();
+    const res = await useCases.resolveBranchByCheckinToken(orgAContext, 'qr-branch-a-token');
+
+    expect(res.isOk()).toBe(true);
+    if (res.isOk()) {
+      expect(res.value.id).toBe(branchA.id);
+      expect(res.value.name).toBe(branchA.name);
+      expect(res.value.checkinRadiusMeters).toBe(100);
+    }
+    expect(repo.findBranchByCheckinToken).toHaveBeenCalledWith('org-a', 'qr-branch-a-token');
+  });
+
+  it('rejects QR branch lookup across tenants or for unassigned maid branch', async () => {
+    const { useCases, repo } = createMockDeps();
+
+    const crossTenant = await useCases.resolveBranchByCheckinToken(
+      orgBContext,
+      'qr-branch-a-token'
+    );
+    expect(crossTenant.isErr()).toBe(true);
+    if (crossTenant.isErr()) {
+      expect(crossTenant.error.code).toBe('NOT_FOUND');
+    }
+
+    vi.mocked(repo.listAssignedBranchesForUser).mockResolvedValueOnce([
+      {
+        id: 'branch-other',
+        name: 'Other Branch',
+        address: null,
+        lat: 13.7,
+        lng: 100.5,
+        checkinRadiusMeters: 100,
+      },
+    ]);
+    const unassigned = await useCases.resolveBranchByCheckinToken(
+      orgAContext,
+      'qr-branch-a-token'
+    );
+    expect(unassigned.isErr()).toBe(true);
+    if (unassigned.isErr()) {
+      expect(unassigned.error.code).toBe('FORBIDDEN');
+    }
+  });
 });

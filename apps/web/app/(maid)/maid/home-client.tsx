@@ -2,7 +2,6 @@
 
 import {
   Building2,
-  // CalendarClock,
   CalendarOff,
   Camera,
   CheckCircle2,
@@ -17,7 +16,6 @@ import {
   MoreVertical,
   QrCode,
   RefreshCw,
-  // Sparkles,
   Trash2,
   User,
   Wallet,
@@ -25,9 +23,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { isAppError } from '@laundro/kernel';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,8 +57,14 @@ import {
 import { createWebDeviceAdapter } from '@/lib/device-web';
 import { formatTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
+import { localizeMaidError } from '@/lib/maid-errors';
+import { uploadMaidPhoto } from '@/lib/maid-upload';
 import { getShiftStatusMeta } from '@/lib/status';
-import { checkInAction, quickCheckOutAction } from './actions';
+import {
+  checkInAction,
+  lookupBranchByQrAction,
+  quickCheckOutAction,
+} from './actions';
 
 export interface ActiveShiftView {
   attendanceLogId: string;
@@ -136,36 +139,25 @@ function formatWorkedDuration(
   return { human, hoursDecimal };
 }
 
-async function uploadCompressedBlob(
-  blob: Blob,
-  branchId: string,
-): Promise<string> {
-  const form = new FormData();
-  form.append('file', blob, 'photo.webp');
-  form.append('branchId', branchId);
-
-  const res = await fetch('/api/maid/upload', {
-    method: 'POST',
-    body: form,
-  });
-  const data = (await res.json()) as { fileKey?: string; error?: string };
-  if (!res.ok || !data.fileKey) {
-    throw new Error(data.error ?? 'Photo upload failed.');
-  }
-  return data.fileKey;
-}
-
 export function MaidHomeClient({
   displayName,
   defaultBranchId,
   branches,
   initialQrToken,
+  initialQrBranchId,
+  initialQrError,
+  notice,
+  postCheckInNext,
   activeShift,
 }: {
   displayName?: string;
   defaultBranchId?: string;
   branches: MaidBranchOption[];
   initialQrToken?: string;
+  initialQrBranchId?: string;
+  initialQrError?: string;
+  notice?: 'checkin_required';
+  postCheckInNext?: string;
   activeShift: ActiveShiftView | null;
 }) {
   const router = useRouter();
@@ -174,19 +166,27 @@ export function MaidHomeClient({
   const device = useMemo(() => createWebDeviceAdapter(), []);
 
   const initialBranchId = useMemo(() => {
+    if (
+      initialQrBranchId &&
+      branches.some((b) => b.id === initialQrBranchId)
+    ) {
+      return initialQrBranchId;
+    }
     if (defaultBranchId && branches.some((b) => b.id === defaultBranchId)) {
       return defaultBranchId;
     }
     return branches[0]?.id ?? '';
-  }, [branches, defaultBranchId]);
+  }, [branches, defaultBranchId, initialQrBranchId]);
 
   const [checkInOpen, setCheckInOpen] = useState(
-    Boolean(initialQrToken) && !activeShift,
+    (Boolean(initialQrToken) || Boolean(initialQrError)) && !activeShift,
   );
   const [checkOutOpen, setCheckOutOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
+  const [resolvedQrBranch, setResolvedQrBranch] =
+    useState<MaidBranchOption | null>(null);
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
   const [coords, setCoords] = useState<{
     lat: number;
@@ -198,7 +198,25 @@ export function MaidHomeClient({
   const [photoSizeBytes, setPhotoSizeBytes] = useState<number | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
   const [busyStep, setBusyStep] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(() =>
+    initialQrError ? localizeMaidError(initialQrError, locale) : null,
+  );
+  const [checkOutError, setCheckOutError] = useState<string | null>(null);
+
+  const formErrorRef = useRef<HTMLDivElement | null>(null);
+  const checkOutErrorRef = useRef<HTMLDivElement | null>(null);
+  const noticeShownRef = useRef(false);
+
+  useEffect(() => {
+    if (notice === 'checkin_required' && !activeShift && !noticeShownRef.current) {
+      noticeShownRef.current = true;
+      toast.info(
+        isTh
+          ? 'กรุณาเช็กอินเข้างานก่อนใช้งานเมนูนี้'
+          : 'Please check in first before accessing this page.',
+      );
+    }
+  }, [notice, activeShift, isTh]);
 
   useEffect(() => {
     return () => {
@@ -208,10 +226,36 @@ export function MaidHomeClient({
     };
   }, [photoPreview]);
 
-  const selectedBranch = useMemo(
-    () => branches.find((b) => b.id === selectedBranchId) ?? null,
-    [branches, selectedBranchId],
-  );
+  const showFormError = (message: string) => {
+    setFormError(message);
+    toast.error(message);
+    requestAnimationFrame(() => {
+      formErrorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
+  const showCheckOutError = (message: string) => {
+    setCheckOutError(message);
+    toast.error(message);
+    requestAnimationFrame(() => {
+      checkOutErrorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
+  const selectedBranch = useMemo(() => {
+    const matched = branches.find((b) => b.id === selectedBranchId);
+    if (matched) return matched;
+    if (resolvedQrBranch && resolvedQrBranch.id === selectedBranchId) {
+      return resolvedQrBranch;
+    }
+    return null;
+  }, [branches, selectedBranchId, resolvedQrBranch]);
 
   const distanceToBranch = useMemo(() => {
     if (!coords || !selectedBranch) return null;
@@ -232,17 +276,52 @@ export function MaidHomeClient({
     setFormError(null);
     setBusyStep(isTh ? 'กำลังเปิดกล้องสแกน QR…' : 'Scanning QR…');
     try {
-      const scanned = await device.scanQrCode();
-      setQrToken(extractToken(scanned));
-      toast.success(isTh ? 'สแกน QR สาขาเรียบร้อยแล้ว' : 'Branch QR scanned.');
+      const scanned = await device.scanQrCode({
+        title: t.maid.scanBranchQr,
+        cancelLabel: t.common.cancel,
+        locale,
+      });
+      if (!scanned) {
+        return;
+      }
+
+      const token = extractToken(scanned);
+      setBusyStep(isTh ? 'กำลังตรวจสอบ QR สาขา…' : 'Verifying branch QR…');
+      const lookup = await lookupBranchByQrAction(token);
+      if (lookup.error || !lookup.branch) {
+        showFormError(
+          localizeMaidError(
+            lookup.error,
+            locale,
+            isTh ? 'ไม่พบสาขาจาก QR Code นี้' : 'Branch QR code not recognized.',
+          ),
+        );
+        return;
+      }
+
+      setQrToken(token);
+      setSelectedBranchId(lookup.branch.id);
+      setResolvedQrBranch({
+        id: lookup.branch.id,
+        name: lookup.branch.name,
+        address: null,
+        lat: lookup.branch.lat,
+        lng: lookup.branch.lng,
+        checkinRadiusMeters: lookup.branch.checkinRadiusMeters,
+      });
+      toast.success(
+        isTh
+          ? `สแกน QR สาขา "${lookup.branch.name}" เรียบร้อยแล้ว`
+          : `Branch QR scanned: ${lookup.branch.name}`,
+      );
     } catch (err) {
-      const msg = isAppError(err)
-        ? err.message
-        : isTh
-          ? 'ไม่สามารถสแกน QR Code ได้'
-          : 'Unable to scan QR code.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ไม่สามารถสแกน QR Code ได้' : 'Unable to scan QR code.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -252,7 +331,7 @@ export function MaidHomeClient({
     setFormError(null);
     setBusyStep(isTh ? 'กำลังอ่านพิกัด GPS…' : 'Reading GPS…');
     try {
-      const loc = await device.getCurrentLocation();
+      const loc = await device.getCurrentLocation({ locale });
       setCoords({
         lat: loc.latitude,
         lng: loc.longitude,
@@ -262,13 +341,13 @@ export function MaidHomeClient({
         isTh ? 'อ่านพิกัด GPS เรียบร้อยแล้ว' : 'GPS location captured.',
       );
     } catch (err) {
-      const msg = isAppError(err)
-        ? err.message
-        : isTh
-          ? 'ไม่สามารถอ่านพิกัด GPS ได้'
-          : 'Unable to read GPS location.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ไม่สามารถอ่านพิกัด GPS ได้' : 'Unable to read GPS location.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -279,16 +358,24 @@ export function MaidHomeClient({
     setBusyStep(
       isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…',
     );
+    let capturedPreviewUrl: string | null = null;
     try {
       const captured = await device.captureCompressedPhoto({
         maxWidth: 1280,
         quality: 0.75,
+        locale,
       });
+      if (!captured) {
+        return;
+      }
+      capturedPreviewUrl = captured.previewUrl;
+
       const targetBranchId = selectedBranchId || defaultBranchId || 'general';
-      const uploadedKey = await uploadCompressedBlob(
-        captured.blob,
-        targetBranchId,
-      );
+      const uploadedKey = await uploadMaidPhoto({
+        blob: captured.blob,
+        branchId: targetBranchId,
+        locale,
+      });
 
       if (photoPreview) {
         URL.revokeObjectURL(photoPreview);
@@ -296,20 +383,23 @@ export function MaidHomeClient({
       setPhotoPreview(captured.previewUrl);
       setPhotoKey(uploadedKey);
       setPhotoSizeBytes(captured.blob.size);
+      capturedPreviewUrl = null;
       toast.success(
         isTh
           ? `อัปโหลดรูปแล้ว (${formatFileSizeKb(captured.blob.size)})`
           : `Photo uploaded (${formatFileSizeKb(captured.blob.size)}).`,
       );
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : isTh
-            ? 'ถ่ายรูปไม่สำเร็จ'
-            : 'Photo capture failed.';
-      setFormError(msg);
-      toast.error(msg);
+      if (capturedPreviewUrl) {
+        URL.revokeObjectURL(capturedPreviewUrl);
+      }
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh ? 'ถ่ายรูปหรืออัปโหลดไม่สำเร็จ' : 'Photo capture failed.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -329,19 +419,19 @@ export function MaidHomeClient({
   const handleCheckIn = async () => {
     setFormError(null);
     if (!selectedBranchId && !qrToken.trim()) {
-      const msg = isTh
-        ? 'กรุณาเลือกสาขาที่เข้างาน หรือสแกน QR ประจำสาขาก่อน'
-        : 'Please select your branch or scan the branch QR code first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณาเลือกสาขาที่เข้างาน หรือสแกน QR ประจำสาขาก่อน'
+          : 'Please select your branch or scan the branch QR code first.',
+      );
       return;
     }
     if (!coords) {
-      const msg = isTh
-        ? 'กรุณายืนยันพิกัด GPS ก่อน'
-        : 'Please capture your GPS location first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณายืนยันพิกัด GPS ก่อน'
+          : 'Please capture your GPS location first.',
+      );
       return;
     }
     if (
@@ -349,19 +439,19 @@ export function MaidHomeClient({
       !overrideReason.trim() &&
       selectedBranch
     ) {
-      const msg = isTh
-        ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อน`
-        : `You are ${distanceToBranch}m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters}m). Verify your branch or enter a GPS exception note.`;
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อน`
+          : `You are ${distanceToBranch} m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters} m). Verify your branch or enter a GPS exception note.`,
+      );
       return;
     }
     if (!photoKey) {
-      const msg = isTh
-        ? 'กรุณาถ่ายรูป Selfie กับหน้างานก่อนลงเวลาเข้างาน'
-        : 'Please take a check-in selfie/storefront photo first.';
-      setFormError(msg);
-      toast.error(msg);
+      showFormError(
+        isTh
+          ? 'กรุณาถ่ายรูป Selfie กับหน้างานก่อนลงเวลาเข้างาน'
+          : 'Please take a check-in selfie/storefront photo first.',
+      );
       return;
     }
 
@@ -378,8 +468,7 @@ export function MaidHomeClient({
           : {}),
       });
       if (res.error) {
-        setFormError(res.error);
-        toast.error(res.error);
+        showFormError(localizeMaidError(res.error, locale));
       } else {
         toast.success(
           isTh
@@ -395,8 +484,23 @@ export function MaidHomeClient({
         setPhotoPreview(null);
         setPhotoKey(null);
         setPhotoSizeBytes(null);
-        router.refresh();
+        if (postCheckInNext) {
+          router.push(postCheckInNext);
+          router.refresh();
+        } else {
+          router.refresh();
+        }
       }
+    } catch (err) {
+      showFormError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh
+            ? 'ไม่สามารถลงเวลาเข้างานได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่'
+            : 'Unable to check in. Please check your connection and try again.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -404,13 +508,14 @@ export function MaidHomeClient({
 
   const handleQuickCheckOut = async () => {
     if (!activeShift) return;
+    setCheckOutError(null);
     setBusyStep(isTh ? 'กำลังลงเวลาออกงาน…' : 'Checking out…');
     try {
       const res = await quickCheckOutAction({
         attendanceLogId: activeShift.attendanceLogId,
       });
       if (res.error) {
-        toast.error(res.error);
+        showCheckOutError(localizeMaidError(res.error, locale));
       } else {
         toast.success(
           isTh ? 'ลงเวลาออกงานเรียบร้อยแล้ว' : 'Checked out successfully.',
@@ -418,6 +523,16 @@ export function MaidHomeClient({
         setCheckOutOpen(false);
         router.refresh();
       }
+    } catch (err) {
+      showCheckOutError(
+        localizeMaidError(
+          err,
+          locale,
+          isTh
+            ? 'ไม่สามารถลงเวลาออกงานได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่'
+            : 'Unable to check out. Please check your connection and try again.',
+        ),
+      );
     } finally {
       setBusyStep(null);
     }
@@ -433,6 +548,21 @@ export function MaidHomeClient({
 
   return (
     <div className='mx-auto max-w-lg space-y-4'>
+      {notice === 'checkin_required' && !activeShift && (
+        <Alert
+          tone='warning'
+          title={isTh ? 'กรุณาเช็กอินเข้างานก่อน' : 'Check-in required first'}
+        >
+          {postCheckInNext
+            ? isTh
+              ? 'เช็กอินเข้างานให้เรียบร้อย แล้วระบบจะพาคุณไปยังหน้าที่เปิดค้างไว้โดยอัตโนมัติ'
+              : 'Complete your shift check-in first and we will take you straight to the page you opened.'
+            : isTh
+              ? 'กรุณาเช็กอินเข้างานก่อนเริ่มส่งรายงานหรือแจ้งปัญหา'
+              : 'Please check in to your shift before submitting reports or issues.'}
+        </Alert>
+      )}
+
       {/* 1. Top Status Card + ⋮ Menu */}
       <Card>
         <div className='flex items-start justify-between gap-2'>
@@ -526,13 +656,13 @@ export function MaidHomeClient({
             <span className='text-caption text-muted-foreground tabular-nums'>
               {activeShift.branchName} • {t.maid.checkedInAt}{' '}
               {formatTime(activeShift.checkInAtIso, locale)} (
-              {activeShift.distanceMeters} ม.)
+              {activeShift.distanceMeters} {isTh ? 'ม.' : 'm'})
             </span>
           ) : (
             <span className='text-caption text-muted-foreground'>
               {branches.length > 0
                 ? isTh
-                  ? `ดูแล ${branches.length} สาขา • แตะปุ่มด้านล่างเพื่อเช็คอิน`
+                  ? `ดูแล ${branches.length} สาขา • แตะปุ่มด้านล่างเพื่อเช็กอิน`
                   : `Assigned to ${branches.length} branch(es)`
                 : isTh
                   ? 'แตะปุ่มด้านล่างเพื่อเริ่มกะงาน'
@@ -548,11 +678,14 @@ export function MaidHomeClient({
           type='button'
           variant='secondary'
           size='lg'
-          onClick={() => setCheckOutOpen(true)}
+          onClick={() => {
+            setCheckOutError(null);
+            setCheckOutOpen(true);
+          }}
           className='w-full'
         >
           <LogOut className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็คเอาท์ออกงาน' : 'Check Out'}
+          {isTh ? 'เช็กเอาต์ออกงาน' : 'Check Out'}
         </Button>
       ) : (
         <Button
@@ -566,7 +699,7 @@ export function MaidHomeClient({
           className='w-full'
         >
           <LogIn className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็คอินเข้างาน' : 'Check In'}
+          {isTh ? 'เช็กอินเข้างาน' : 'Check In'}
         </Button>
       )}
 
@@ -608,7 +741,7 @@ export function MaidHomeClient({
                 {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
+                {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
           </div>
@@ -648,65 +781,11 @@ export function MaidHomeClient({
                 {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็คอินก่อนใช้งาน' : 'Check in to unlock'}
+                {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
               </p>
             </div>
           </div>
         )}
-
-        {/* Card 3: TBA Placeholder */}
-        {/* <button
-          type="button"
-          disabled={!activeShift}
-          onClick={() => handleComingSoon(isTh ? 'ตารางกะงาน' : 'Shift Schedule')}
-          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-            activeShift
-              ? 'bg-paper hover:bg-muted/60'
-              : 'cursor-not-allowed bg-muted/60 opacity-70'
-          }`}
-        >
-          {!activeShift && (
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
-            </span>
-          )}
-          <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-            <CalendarClock className="size-6" strokeWidth={2} aria-hidden />
-          </span>
-          <div>
-            <p className="text-supporting font-semibold text-muted-foreground">TBA</p>
-            <p className="mt-0.5 text-caption text-muted-foreground">
-              {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
-            </p>
-          </div>
-        </button> */}
-
-        {/* Card 4: TBA Placeholder */}
-        {/* <button
-          type="button"
-          disabled={!activeShift}
-          onClick={() => handleComingSoon(isTh ? 'ฟีเจอร์เพิ่มเติม' : 'More Features')}
-          className={`relative flex min-h-[140px] flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-border p-4 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-            activeShift
-              ? 'bg-paper hover:bg-muted/60'
-              : 'cursor-not-allowed bg-muted/60 opacity-70'
-          }`}
-        >
-          {!activeShift && (
-            <span className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-neutral-soft text-neutral">
-              <Lock className="size-3.5" strokeWidth={2} aria-hidden />
-            </span>
-          )}
-          <span className="flex size-12 items-center justify-center rounded-lg bg-neutral-soft text-neutral">
-            <Sparkles className="size-6" strokeWidth={2} aria-hidden />
-          </span>
-          <div>
-            <p className="text-supporting font-semibold text-muted-foreground">TBA</p>
-            <p className="mt-0.5 text-caption text-muted-foreground">
-              {isTh ? 'เร็วๆ นี้' : 'Coming soon'}
-            </p>
-          </div>
-        </button> */}
       </div>
 
       {/* Dialog 1: Check-In Modal */}
@@ -714,7 +793,7 @@ export function MaidHomeClient({
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
             <DialogTitle>
-              {isTh ? 'เช็คอินเข้างาน' : 'Shift Check-In'}
+              {isTh ? 'เช็กอินเข้างาน' : 'Shift Check-In'}
             </DialogTitle>
             <DialogDescription>
               {isTh
@@ -763,6 +842,10 @@ export function MaidHomeClient({
                   <Select
                     value={selectedBranchId}
                     onValueChange={(value) => {
+                      if (value !== selectedBranchId) {
+                        setQrToken('');
+                        setResolvedQrBranch(null);
+                      }
                       setSelectedBranchId(value);
                       setFormError(null);
                     }}
@@ -819,7 +902,10 @@ export function MaidHomeClient({
                     variant='outline'
                     size='sm'
                     disabled={Boolean(busyStep)}
-                    onClick={() => setQrToken('')}
+                    onClick={() => {
+                      setQrToken('');
+                      setResolvedQrBranch(null);
+                    }}
                   >
                     {isTh ? 'ล้าง QR' : 'Clear'}
                   </Button>
@@ -1015,7 +1101,11 @@ export function MaidHomeClient({
               />
             </div>
 
-            {formError && <Alert tone='error'>{formError}</Alert>}
+            {formError && (
+              <div ref={formErrorRef}>
+                <Alert tone='error'>{formError}</Alert>
+              </div>
+            )}
           </DialogBody>
 
           <DialogFooter>
@@ -1056,7 +1146,7 @@ export function MaidHomeClient({
           <DialogHeader>
             <DialogTitle>
               {isTh
-                ? 'ยืนยันการเช็คเอาท์ใช่หรือไม่'
+                ? 'ยืนยันการเช็กเอาต์ใช่หรือไม่'
                 : 'Confirm Shift Check-Out?'}
             </DialogTitle>
             <DialogDescription>
@@ -1107,6 +1197,11 @@ export function MaidHomeClient({
                       </span>
                     </div>
                   </div>
+                  {checkOutError && (
+                    <div ref={checkOutErrorRef}>
+                      <Alert tone='error'>{checkOutError}</Alert>
+                    </div>
+                  )}
                 </DialogBody>
               );
             })()}
@@ -1138,7 +1233,7 @@ export function MaidHomeClient({
               ) : (
                 <LogOut className='size-5' strokeWidth={2} aria-hidden />
               )}
-              {busyStep ?? (isTh ? 'ยืนยันเช็คเอาท์' : 'Confirm Check-Out')}
+              {busyStep ?? (isTh ? 'ยืนยันเช็กเอาต์' : 'Confirm Check-Out')}
             </Button>
           </DialogFooter>
         </DialogContent>

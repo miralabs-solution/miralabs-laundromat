@@ -61,6 +61,59 @@ export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
       }
     },
 
+    async resolveBranchByCheckinToken(
+      ctx: TenantContext,
+      checkinQrToken: string
+    ): Promise<
+      Result<
+        {
+          id: string;
+          name: string;
+          lat: number;
+          lng: number;
+          checkinRadiusMeters: number;
+        },
+        AppError
+      >
+    > {
+      const trimmed = checkinQrToken.trim();
+      if (!trimmed) {
+        return err(new ValidationError('Branch check-in QR token is required.'));
+      }
+
+      try {
+        const branch = await repo.findBranchByCheckinToken(ctx.orgId, trimmed);
+        if (!branch || !branch.isActive) {
+          return err(
+            new NotFoundError(
+              'ไม่พบรหัส QR สาขานี้ในองค์กรของคุณ กรุณาสแกน QR เช็กอินประจำสาขาใหม่อีกครั้ง'
+            )
+          );
+        }
+
+        const assignedBranches = await repo.listAssignedBranchesForUser(ctx.orgId, ctx.userId);
+        if (
+          ctx.role === 'maid' &&
+          assignedBranches.length > 0 &&
+          !assignedBranches.some((b) => b.id === branch.id)
+        ) {
+          return err(
+            new ForbiddenError(`คุณยังไม่ได้รับมอบหมายให้เข้างานที่สาขา "${branch.name}"`)
+          );
+        }
+
+        return ok({
+          id: branch.id,
+          name: branch.name,
+          lat: Number(branch.lat),
+          lng: Number(branch.lng),
+          checkinRadiusMeters: branch.checkinRadiusMeters,
+        });
+      } catch (error) {
+        return err(toAppError(error, 'Failed to resolve branch from QR code.'));
+      }
+    },
+
     async listTodayAttendance(
       ctx: TenantContext
     ): Promise<Result<TodayAttendanceSummary[], AppError>> {
