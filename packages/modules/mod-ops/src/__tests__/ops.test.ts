@@ -63,6 +63,20 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
   function createMockDeps() {
     const createdLogs: AttendanceLog[] = [];
     const repo: OpsRepositoryPort = {
+      listAssignedBranchesForUser: vi.fn(async (orgId) =>
+        orgId === 'org-a'
+          ? [
+              {
+                id: branchA.id,
+                name: branchA.name,
+                address: null,
+                lat: Number(branchA.lat),
+                lng: Number(branchA.lng),
+                checkinRadiusMeters: branchA.checkinRadiusMeters,
+              },
+            ]
+          : []
+      ),
       listTodayAttendance: vi.fn(async () => []),
       listChecklistTemplates: vi.fn(async () => []),
       createChecklistTemplate: vi.fn(),
@@ -176,5 +190,21 @@ describe('@laundro/mod-ops tenant scoping & geofence check-in', () => {
         contentType: 'image/webp',
       })
     );
+  });
+
+  it('rejects check-in when selected branchId does not match scanned QR branch', async () => {
+    const { useCases } = createMockDeps();
+    const res = await useCases.checkIn(orgAContext, {
+      branchId: '00000000-0000-4000-8000-000000000099',
+      checkinQrToken: 'qr-branch-a-token',
+      lat: 13.7369,
+      lng: 100.523186,
+      photoKey: 'org-a/branch-a1/ops/2026-12/photo.webp',
+    });
+
+    expect(res.isErr()).toBe(true);
+    if (res.isErr()) {
+      expect(res.error.code).toBe('VALIDATION_ERROR');
+    }
   });
 });

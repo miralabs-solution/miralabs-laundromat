@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, or, type SQL } from 'drizzle-orm';
 import {
   attendanceLogs,
+  branchAssignments,
   branches,
   checklistTemplates,
   createScopedRepo,
@@ -11,6 +12,7 @@ import {
 } from '@laundro/db';
 import { ExternalProviderError, NotFoundError } from '@laundro/kernel';
 import type {
+  AssignedBranchOption,
   AttendanceLog,
   BranchCheckinTarget,
   ChecklistTemplate,
@@ -35,6 +37,61 @@ function translatePgError(error: unknown, fallbackMessage: string): never {
 
 export class DrizzleOpsRepository implements OpsRepositoryPort {
   constructor(private readonly db: DbClient) {}
+
+  async listAssignedBranchesForUser(
+    orgId: string,
+    userId: string
+  ): Promise<AssignedBranchOption[]> {
+    try {
+      const assigned = await this.db
+        .select({
+          id: branches.id,
+          name: branches.name,
+          address: branches.address,
+          lat: branches.lat,
+          lng: branches.lng,
+          checkinRadiusMeters: branches.checkinRadiusMeters,
+        })
+        .from(branchAssignments)
+        .innerJoin(branches, eq(branchAssignments.branchId, branches.id))
+        .where(
+          and(
+            eq(branchAssignments.orgId, orgId),
+            eq(branchAssignments.userId, userId),
+            eq(branches.orgId, orgId),
+            eq(branches.isActive, true)
+          )
+        )
+        .orderBy(asc(branches.name));
+
+      const rows =
+        assigned.length > 0
+          ? assigned
+          : await this.db
+              .select({
+                id: branches.id,
+                name: branches.name,
+                address: branches.address,
+                lat: branches.lat,
+                lng: branches.lng,
+                checkinRadiusMeters: branches.checkinRadiusMeters,
+              })
+              .from(branches)
+              .where(and(eq(branches.orgId, orgId), eq(branches.isActive, true)))
+              .orderBy(asc(branches.name));
+
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        address: row.address,
+        lat: Number(row.lat),
+        lng: Number(row.lng),
+        checkinRadiusMeters: row.checkinRadiusMeters,
+      }));
+    } catch (error) {
+      translatePgError(error, 'Failed to list assigned branches.');
+    }
+  }
 
   async listTodayAttendance(
     orgId: string,

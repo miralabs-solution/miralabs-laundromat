@@ -1,23 +1,26 @@
 'use client';
 
 import {
+  Building2,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   Loader2,
   MapPin,
   QrCode,
+  RefreshCw,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isAppError } from '@laundro/kernel';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { createWebDeviceAdapter } from '@/lib/device-web';
 import { formatTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
@@ -33,6 +36,35 @@ export interface ActiveShiftView {
   checklistCount: number;
 }
 
+export interface MaidBranchOption {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  checkinRadiusMeters: number;
+}
+
+function computeDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusMeters = 6_371_000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(earthRadiusMeters * c);
+}
+
 function extractToken(raw: string): string {
   const trimmed = raw.trim();
   try {
@@ -43,6 +75,10 @@ function extractToken(raw: string): string {
     // Not a URL; treat as raw token
   }
   return trimmed;
+}
+
+function formatFileSizeKb(bytes: number): string {
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 async function uploadCompressedBlob(blob: Blob, branchId: string): Promise<string> {
@@ -64,11 +100,13 @@ async function uploadCompressedBlob(blob: Blob, branchId: string): Promise<strin
 export function MaidHomeClient({
   displayName,
   defaultBranchId,
+  branches,
   initialQrToken,
   activeShift,
 }: {
   displayName?: string;
   defaultBranchId?: string;
+  branches: MaidBranchOption[];
   initialQrToken?: string;
   activeShift: ActiveShiftView | null;
 }) {
@@ -77,16 +115,53 @@ export function MaidHomeClient({
   const isTh = locale === 'th';
   const device = useMemo(() => createWebDeviceAdapter(), []);
 
+  const initialBranchId = useMemo(() => {
+    if (defaultBranchId && branches.some((b) => b.id === defaultBranchId)) {
+      return defaultBranchId;
+    }
+    return branches[0]?.id ?? '';
+  }, [branches, defaultBranchId]);
+
+  const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
   const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
     null
   );
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
+  const [photoSizeBytes, setPhotoSizeBytes] = useState<number | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
+
+  const selectedBranch = useMemo(
+    () => branches.find((b) => b.id === selectedBranchId) ?? null,
+    [branches, selectedBranchId]
+  );
+
+  const distanceToBranch = useMemo(() => {
+    if (!coords || !selectedBranch) return null;
+    return computeDistanceMeters(
+      selectedBranch.lat,
+      selectedBranch.lng,
+      coords.lat,
+      coords.lng
+    );
+  }, [coords, selectedBranch]);
+
+  const isWithinGeofence =
+    distanceToBranch !== null && selectedBranch !== null
+      ? distanceToBranch <= selectedBranch.checkinRadiusMeters
+      : null;
 
   const handleScanQr = async () => {
     setError(null);
@@ -135,12 +210,15 @@ export function MaidHomeClient({
     setBusyStep(isTh ? 'กำลังย่อขนาดและอัปโหลดรูป…' : 'Compressing & uploading photo…');
     try {
       const captured = await device.captureCompressedPhoto({ maxWidth: 1280, quality: 0.75 });
+      const targetBranchId = selectedBranchId || defaultBranchId || 'general';
+      const uploadedKey = await uploadCompressedBlob(captured.blob, targetBranchId);
+
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
       setPhotoPreview(captured.previewUrl);
-      const uploadedKey = await uploadCompressedBlob(
-        captured.blob,
-        defaultBranchId ?? 'general'
-      );
       setPhotoKey(uploadedKey);
+      setPhotoSizeBytes(captured.blob.size);
     } catch (err) {
       setError(
         err instanceof Error
@@ -154,14 +232,30 @@ export function MaidHomeClient({
     }
   };
 
+  const handleRemovePhoto = () => {
+    if (photoPreview) {
+      URL.revokeObjectURL(photoPreview);
+    }
+    setPhotoPreview(null);
+    setPhotoKey(null);
+    setPhotoSizeBytes(null);
+    setError(null);
+  };
+
   const handleCheckIn = async () => {
     setError(null);
     setMessage(null);
+    if (branches.length > 0 && !selectedBranchId) {
+      setError(
+        isTh ? 'กรุณาเลือกสาขาที่เข้างานก่อน' : 'Please select your branch first.'
+      );
+      return;
+    }
     if (!qrToken.trim()) {
       setError(
         isTh
-          ? 'กรุณาสแกน QR เช็กอินประจำสาขาก่อน'
-          : 'Please scan the branch check-in QR code first.'
+          ? 'กรุณาสแกนหรือวางรหัส QR เช็กอินประจำสาขาก่อน'
+          : 'Please scan or paste the branch check-in QR code first.'
       );
       return;
     }
@@ -171,11 +265,19 @@ export function MaidHomeClient({
       );
       return;
     }
+    if (isWithinGeofence === false && !overrideReason.trim() && selectedBranch) {
+      setError(
+        isTh
+          ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" ${distanceToBranch} ม. (เกินระยะที่กำหนด ±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือกรอกหมายเหตุกรณี GPS คลาดเคลื่อนด้านบน`
+          : `You are ${distanceToBranch}m away from "${selectedBranch.name}" (allowed ±${selectedBranch.checkinRadiusMeters}m). Verify your selected branch or enter a GPS exception note above.`
+      );
+      return;
+    }
     if (!photoKey) {
       setError(
         isTh
-          ? 'กรุณาถ่ายรูปหน้าร้านก่อนลงเวลาเข้างาน'
-          : 'Please take a storefront check-in photo first.'
+          ? 'กรุณาถ่ายรูป Selfie กับหน้างานก่อนลงเวลาเข้างาน'
+          : 'Please take a check-in selfie/storefront photo first.'
       );
       return;
     }
@@ -183,6 +285,7 @@ export function MaidHomeClient({
     setBusyStep(isTh ? 'กำลังลงเวลาเข้างาน…' : 'Checking in…');
     try {
       const res = await checkInAction({
+        ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
         checkinQrToken: qrToken.trim(),
         lat: coords.lat,
         lng: coords.lng,
@@ -252,17 +355,18 @@ export function MaidHomeClient({
         ) : (
           <p className="mt-2 text-supporting text-muted-foreground">
             {isTh
-              ? 'สแกน QR ประจำสาขา ยืนยันพิกัด GPS และถ่ายรูปหน้าร้านเพื่อเริ่มกะงาน'
-              : 'Scan the branch QR, verify GPS, and take a storefront photo to start your shift.'}
+              ? 'เลือกสาขาที่เข้างาน สแกน QR ประจำสาขา ยืนยันพิกัด GPS และถ่ายรูป Selfie กับหน้างานเพื่อเริ่มกะ'
+              : 'Select your branch, scan its QR code, verify GPS distance, and take a selfie at the shop to start your shift.'}
           </p>
         )}
       </Card>
 
-      {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
 
       {activeShift ? (
         <div className="space-y-3">
+          {error && <Alert tone="error">{error}</Alert>}
+
           <Link
             href="/maid/checklist"
             className={buttonClasses({ variant: 'default', size: 'lg', className: 'w-full' })}
@@ -288,11 +392,11 @@ export function MaidHomeClient({
         </div>
       ) : (
         <Card className="space-y-5">
-          {/* Step 1: Scan Branch QR */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
+          {/* Step 1: Select Branch + Branch QR */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-supporting font-semibold text-foreground">
-                1. {t.branches.branchCheckInQr}
+                1. {isTh ? 'เลือกสาขา และ QR เช็กอินประจำสาขา' : 'Branch & Check-In QR'}
               </span>
               {qrToken && (
                 <StatusBadge
@@ -304,6 +408,43 @@ export function MaidHomeClient({
                 />
               )}
             </div>
+
+            {branches.length > 0 && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="maid-branch-select"
+                  className="flex items-center gap-1.5 text-caption font-semibold text-muted-foreground"
+                >
+                  <Building2 className="size-4" strokeWidth={2} aria-hidden />
+                  {isTh
+                    ? `สาขาที่คุณดูแล (${branches.length} สาขา)`
+                    : `Assigned Branch (${branches.length})`}
+                </label>
+                <Select
+                  id="maid-branch-select"
+                  value={selectedBranchId}
+                  onChange={(e) => {
+                    setSelectedBranchId(e.target.value);
+                    setError(null);
+                  }}
+                >
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </Select>
+                {selectedBranch && (
+                  <p className="text-caption text-muted-foreground tabular-nums">
+                    {selectedBranch.address ? `${selectedBranch.address} • ` : ''}
+                    {isTh
+                      ? `รัศมีเช็กอินที่อนุญาต ±${selectedBranch.checkinRadiusMeters} ม.`
+                      : `Allowed GPS radius ±${selectedBranch.checkinRadiusMeters} m`}
+                  </p>
+                )}
+              </div>
+            )}
+
             <Button
               variant="secondary"
               size="lg"
@@ -327,22 +468,43 @@ export function MaidHomeClient({
             />
           </div>
 
-          {/* Step 2: GPS Location */}
+          {/* Step 2: GPS Location + Live Cross-Check with Selected Branch */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-supporting font-semibold text-foreground">
                 2. {isTh ? 'ยืนยันพิกัด GPS' : 'GPS Verification'}
               </span>
-              {coords && (
+              {coords && isWithinGeofence !== null ? (
+                <StatusBadge
+                  status={
+                    isWithinGeofence
+                      ? {
+                          label: isTh
+                            ? `อยู่ในระยะ • ห่าง ${distanceToBranch} ม.`
+                            : `In range • ${distanceToBranch}m`,
+                          tone: 'success',
+                          icon: 'check',
+                        }
+                      : {
+                          label: isTh
+                            ? `อยู่นอกระยะ • ห่าง ${distanceToBranch} ม.`
+                            : `Out of range • ${distanceToBranch}m`,
+                          tone: 'warning',
+                          icon: 'alert',
+                        }
+                  }
+                />
+              ) : coords ? (
                 <StatusBadge
                   status={{
                     label: `±${coords.accuracy}m`,
-                    tone: 'success',
-                    icon: 'check',
+                    tone: 'info',
+                    icon: 'circle',
                   }}
                 />
-              )}
+              ) : null}
             </div>
+
             <Button
               variant="outline"
               size="lg"
@@ -352,18 +514,35 @@ export function MaidHomeClient({
             >
               <MapPin className="size-5" strokeWidth={2} aria-hidden />
               {coords
-                ? `${isTh ? 'ได้พิกัดแล้ว' : 'GPS Captured'} (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`
+                ? `${isTh ? 'อัปเดตพิกัด GPS' : 'Refresh GPS'} (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`
                 : isTh
                   ? 'ดึงพิกัด GPS ปัจจุบัน'
                   : 'Capture Current GPS Location'}
             </Button>
+
+            {coords && selectedBranch && (
+              <div className="space-y-2">
+                <p className="text-caption text-muted-foreground tabular-nums">
+                  {isTh
+                    ? `ความแม่นยำอุปกรณ์ ±${coords.accuracy} ม. • ระยะห่างจาก "${selectedBranch.name}": ${distanceToBranch} ม. (อนุญาต ±${selectedBranch.checkinRadiusMeters} ม.)`
+                    : `GPS accuracy ±${coords.accuracy}m • Distance from "${selectedBranch.name}": ${distanceToBranch}m (allowed ±${selectedBranch.checkinRadiusMeters}m)`}
+                </p>
+                {isWithinGeofence === false && (
+                  <Alert tone="warning">
+                    {isTh
+                      ? `พิกัดปัจจุบันห่างจากสาขา "${selectedBranch.name}" เกินระยะที่กำหนด (±${selectedBranch.checkinRadiusMeters} ม.) กรุณาตรวจสอบว่าเลือกสาขาถูกต้อง หรือระบุหมายเหตุด้านล่างหากสัญญาณ GPS คลาดเคลื่อน`
+                      : `Your current location is outside "${selectedBranch.name}" (±${selectedBranch.checkinRadiusMeters}m). Check that you selected the right branch or add an exception note below.`}
+                  </Alert>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Step 3: Storefront Photo */}
+          {/* Step 3: Selfie / Storefront Photo with Size Limit + Remove/Retake */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-supporting font-semibold text-foreground">
-                3. {t.maid.takeSelfie}
+                3. {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Check-In Selfie / Storefront Photo'}
               </span>
               {photoKey && (
                 <StatusBadge
@@ -375,26 +554,65 @@ export function MaidHomeClient({
                 />
               )}
             </div>
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={Boolean(busyStep)}
-              onClick={handleCapturePhoto}
-              className="w-full"
-            >
-              <Camera className="size-5" strokeWidth={2} aria-hidden />
-              {photoKey
-                ? isTh
-                  ? 'ถ่ายรูปหน้าร้านใหม่'
-                  : 'Retake Storefront Photo'
-                : t.maid.takeSelfie}
-            </Button>
-            {photoPreview && (
-              <img
-                src={photoPreview}
-                alt="Storefront check-in preview"
-                className="mt-2 h-40 w-full rounded-md border border-border object-cover"
-              />
+
+            <p className="text-caption text-muted-foreground">
+              {isTh
+                ? 'ระบบย่อขนาดอัตโนมัติไม่เกิน 200 KB (WebP) สามารถถ่ายใหม่หรือลบรูปได้'
+                : 'Auto-compressed to max 200 KB (WebP). You can retake or remove the photo.'}
+            </p>
+
+            {!photoPreview ? (
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={Boolean(busyStep)}
+                onClick={handleCapturePhoto}
+                className="w-full"
+              >
+                <Camera className="size-5" strokeWidth={2} aria-hidden />
+                {isTh ? 'ถ่ายรูป Selfie กับหน้างาน' : 'Take Check-In Photo'}
+              </Button>
+            ) : (
+              <div className="overflow-hidden rounded-lg border border-border bg-muted">
+                <div className="flex items-center justify-center bg-muted p-2">
+                  <img
+                    src={photoPreview}
+                    alt={isTh ? 'ตัวอย่างรูปเช็กอินหน้างาน' : 'Check-in photo preview'}
+                    className="max-h-72 w-full rounded-md object-contain"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-paper px-3 py-2.5">
+                  <span className="text-caption text-muted-foreground tabular-nums">
+                    {photoSizeBytes
+                      ? isTh
+                        ? `ขนาดไฟล์: ${formatFileSizeKb(photoSizeBytes)} / 200 KB`
+                        : `Size: ${formatFileSizeKb(photoSizeBytes)} / 200 KB`
+                      : 'WebP'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(busyStep)}
+                      onClick={handleCapturePhoto}
+                    >
+                      <RefreshCw className="size-4" strokeWidth={2} aria-hidden />
+                      {isTh ? 'ถ่ายใหม่' : 'Retake'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={Boolean(busyStep)}
+                      onClick={handleRemovePhoto}
+                    >
+                      <Trash2 className="size-4" strokeWidth={2} aria-hidden />
+                      {isTh ? 'ลบรูป' : 'Remove'}
+                    </Button>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
 
@@ -404,9 +622,13 @@ export function MaidHomeClient({
               htmlFor="override-reason"
               className="mb-1.5 block text-supporting font-semibold text-foreground"
             >
-              {isTh
-                ? 'หมายเหตุกรณีพิกัด GPS คลาดเคลื่อน (ไม่บังคับ)'
-                : 'Geofence Exception Note (Optional)'}
+              {isWithinGeofence === false
+                ? isTh
+                  ? 'หมายเหตุกรณีพิกัด GPS คลาดเคลื่อน (จำเป็นเมื่ออยู่นอกระยะ)'
+                  : 'Geofence Exception Note (Required when out of range)'
+                : isTh
+                  ? 'หมายเหตุกรณีพิกัด GPS คลาดเคลื่อน (ไม่บังคับ)'
+                  : 'Geofence Exception Note (Optional)'}
             </label>
             <Input
               id="override-reason"
@@ -420,6 +642,8 @@ export function MaidHomeClient({
               }
             />
           </div>
+
+          {error && <Alert tone="error">{error}</Alert>}
 
           <Button
             size="lg"

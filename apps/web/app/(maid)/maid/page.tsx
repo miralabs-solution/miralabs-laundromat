@@ -10,7 +10,11 @@ export default async function MaidHomePage({
   const { tenant, displayName } = await requireMaidSessionOrRedirect();
   const { token } = await searchParams;
 
-  const shiftResult = await container.ops.getActiveShift(tenant);
+  const [shiftResult, branchesResult] = await Promise.all([
+    container.ops.getActiveShift(tenant),
+    container.ops.listMyBranches(tenant),
+  ]);
+
   const activeShift: ActiveShiftView | null =
     shiftResult.isOk() && shiftResult.value
       ? {
@@ -23,10 +27,13 @@ export default async function MaidHomePage({
         }
       : null;
 
+  const branches = branchesResult.isOk() ? branchesResult.value : [];
+
   return (
     <MaidHomeClient
       displayName={displayName}
       defaultBranchId={tenant.branchId}
+      branches={branches}
       initialQrToken={token}
       activeShift={activeShift}
     />

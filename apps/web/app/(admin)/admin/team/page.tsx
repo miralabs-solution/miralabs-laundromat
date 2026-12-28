@@ -4,10 +4,10 @@ import { Card } from '@/components/ui/card';
 import { container } from '@/lib/container';
 import { getServerI18n } from '@/lib/i18n/server';
 import { requireTenantContextOrRedirect } from '@/lib/session';
-import { GenerateInviteForm } from './team-forms';
+import { GenerateInviteForm, MemberBranchAssigner } from './team-forms';
 
 export default async function TeamPage() {
-  const [ctx, { t }] = await Promise.all([
+  const [ctx, { locale, t }] = await Promise.all([
     requireTenantContextOrRedirect(),
     getServerI18n(),
   ]);
@@ -19,7 +19,7 @@ export default async function TeamPage() {
 
   const branches = branchesResult.isOk() ? branchesResult.value : [];
   const members = membersResult.isOk() ? membersResult.value : [];
-  const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  const simpleBranches = branches.map((b) => ({ id: b.id, name: b.name }));
 
   const roleLabels: Record<string, string> = {
     owner: t.common.owner,
@@ -53,7 +53,14 @@ export default async function TeamPage() {
       )}
 
       <Card>
-        <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-section text-foreground">{t.team.membersTitle}</h2>
+          <p className="text-caption text-muted-foreground">
+            {locale === 'th'
+              ? 'แตะชื่อสาขาเพื่อเพิ่มหรือถอดสาขาที่พนักงานดูแลได้หลายสาขา'
+              : 'Tap branches to assign or unassign staff across multiple branches.'}
+          </p>
+        </div>
         {members.length === 0 ? (
           <p className="mt-3 text-supporting text-muted-foreground">{t.team.noMembers}</p>
         ) : (
@@ -78,22 +85,17 @@ export default async function TeamPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {member.branchIds.length === 0 ? (
-                    <span className="text-caption text-muted-foreground">
-                      {t.common.allBranches}
-                    </span>
-                  ) : (
-                    member.branchIds.map((bid) => (
-                      <span
-                        key={bid}
-                        className="rounded-full bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info"
-                      >
-                        {branchNameById.get(bid) ?? t.common.branch}
-                      </span>
-                    ))
-                  )}
-                </div>
+                {member.role === 'owner' ? (
+                  <span className="text-caption text-muted-foreground">
+                    {t.common.allBranches}
+                  </span>
+                ) : (
+                  <MemberBranchAssigner
+                    userId={member.userId}
+                    assignedBranchIds={member.branchIds}
+                    branches={simpleBranches}
+                  />
+                )}
               </div>
             ))}
           </div>

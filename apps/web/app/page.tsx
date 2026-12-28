@@ -4,9 +4,17 @@ import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LanguageSwitcher } from '@/lib/i18n/client';
 import { getServerI18n } from '@/lib/i18n/server';
+import { resolveAuthenticatedUser } from '@/lib/session';
 
 export default async function HomePage() {
-  const { t } = await getServerI18n();
+  const [authUser, { t }] = await Promise.all([
+    resolveAuthenticatedUser().catch(() => null),
+    getServerI18n(),
+  ]);
+
+  const role = authUser?.tenant?.role;
+  const ownerHref = authUser && role !== 'maid' ? '/admin' : '/admin/login';
+  const maidHref = role === 'maid' ? '/maid' : '/maid/login';
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col items-center justify-center bg-background px-4 py-8 sm:px-6">
@@ -24,14 +32,14 @@ export default async function HomePage() {
 
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
-            href="/admin"
+            href={ownerHref}
             className={buttonClasses({ variant: 'default', size: 'lg' })}
           >
             <Building2 className="size-5" strokeWidth={2} aria-hidden />
             {t.landing.openAdmin}
           </Link>
           <Link
-            href="/maid/login"
+            href={maidHref}
             className={buttonClasses({ variant: 'secondary', size: 'lg' })}
           >
             <Smartphone className="size-5" strokeWidth={2} aria-hidden />

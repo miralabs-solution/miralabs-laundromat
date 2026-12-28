@@ -6,6 +6,7 @@ import { DrizzleOpsRepository } from './infrastructure/drizzle-ops.repo.js';
 export { buildMediaStorageKey, haversineDistanceMeters } from './domain/geo.js';
 export type {
   ActiveShiftSummary,
+  AssignedBranchOption,
   AttendanceLog,
   CheckInInput,
   CheckOutInput,

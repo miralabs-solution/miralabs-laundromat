@@ -35,6 +35,7 @@ const optionalMeterSchema = z
   });
 
 export const checkInSchema = z.object({
+  branchId: z.string().uuid('Valid branchId is required').optional(),
   checkinQrToken: z.string().trim().min(8, 'Valid branch check-in QR token is required'),
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
@@ -160,7 +161,17 @@ export function assertCanManageChecklists(ctx: TenantContext): void {
   }
 }
 
+export interface AssignedBranchOption {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  checkinRadiusMeters: number;
+}
+
 export interface OpsRepositoryPort {
+  listAssignedBranchesForUser(orgId: string, userId: string): Promise<AssignedBranchOption[]>;
   listTodayAttendance(orgId: string, startOfDayUtc: Date): Promise<TodayAttendanceSummary[]>;
   listChecklistTemplates(
     orgId: string,

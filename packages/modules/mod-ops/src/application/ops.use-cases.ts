@@ -20,6 +20,7 @@ import {
   submitShiftReportSchema,
   updateChecklistTemplateSchema,
   type ActiveShiftSummary,
+  type AssignedBranchOption,
   type AttendanceLog,
   type CheckInInput,
   type CheckOutInput,
@@ -49,6 +50,17 @@ export interface OpsUseCasesDeps {
 
 export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
   return {
+    async listMyBranches(
+      ctx: TenantContext
+    ): Promise<Result<AssignedBranchOption[], AppError>> {
+      try {
+        const branches = await repo.listAssignedBranchesForUser(ctx.orgId, ctx.userId);
+        return ok(branches);
+      } catch (error) {
+        return err(toAppError(error, 'Failed to load assigned branches.'));
+      }
+    },
+
     async listTodayAttendance(
       ctx: TenantContext
     ): Promise<Result<TodayAttendanceSummary[], AppError>> {
@@ -219,7 +231,28 @@ export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
         );
         if (!branch || !branch.isActive) {
           return err(
-            new NotFoundError('Branch QR code is invalid or does not belong to your organization.')
+            new NotFoundError(
+              'ไม่พบรหัส QR สาขานี้ในองค์กรของคุณ กรุณาสแกน QR เช็กอินประจำสาขาใหม่อีกครั้ง'
+            )
+          );
+        }
+
+        if (parsed.data.branchId && branch.id !== parsed.data.branchId) {
+          return err(
+            new ValidationError(
+              `QR Code นี้เป็นของสาขา "${branch.name}" ไม่ตรงกับสาขาที่คุณเลือก กรุณาเลือกสาขาให้ตรงกันหรือสแกน QR ของสาขาที่ถูกต้อง`
+            )
+          );
+        }
+
+        const assignedBranches = await repo.listAssignedBranchesForUser(ctx.orgId, ctx.userId);
+        if (
+          ctx.role === 'maid' &&
+          assignedBranches.length > 0 &&
+          !assignedBranches.some((b) => b.id === branch.id)
+        ) {
+          return err(
+            new ForbiddenError(`คุณยังไม่ได้รับมอบหมายให้เข้างานที่สาขา "${branch.name}"`)
           );
         }
 
@@ -233,7 +266,7 @@ export function createOpsUseCases({ repo, storage }: OpsUseCasesDeps) {
         if (distanceMeters > branch.checkinRadiusMeters && !parsed.data.overrideReason) {
           return err(
             new ValidationError(
-              `You are ${distanceMeters}m away from ${branch.name} (allowed radius: ${branch.checkinRadiusMeters}m). Move closer or provide an exception reason.`,
+              `พิกัดของคุณอยู่ห่างจากสาขา "${branch.name}" ${distanceMeters} ม. (อนุญาตไม่เกิน ±${branch.checkinRadiusMeters} ม.) กรุณาขยับเข้าใกล้หน้าร้าน ตรวจสอบว่าเลือกสาขาถูกต้อง หรือระบุหมายเหตุกรณี GPS คลาดเคลื่อน`,
               undefined,
               { distanceMeters, allowedRadiusMeters: branch.checkinRadiusMeters }
             )

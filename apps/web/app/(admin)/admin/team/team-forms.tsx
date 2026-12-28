@@ -1,7 +1,7 @@
 'use client';
 
-import { Check, Copy, Link2, Loader2 } from 'lucide-react';
-import { useActionState, useState } from 'react';
+import { Check, Copy, Link2, Loader2, Plus } from 'lucide-react';
+import { useActionState, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { Branch } from '@laundro/mod-org';
 import { Alert } from '@/components/ui/alert';
@@ -9,7 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/client';
-import { createMaidInviteAction, type InviteActionState } from '../actions';
+import {
+  createMaidInviteAction,
+  toggleMemberBranchAction,
+  type InviteActionState,
+} from '../actions';
 
 const INITIAL_STATE: InviteActionState = {};
 
@@ -127,5 +131,71 @@ export function GenerateInviteForm({ branches }: { branches: Branch[] }) {
         </div>
       )}
     </Card>
+  );
+}
+
+export function MemberBranchAssigner({
+  userId,
+  assignedBranchIds,
+  branches,
+}: {
+  userId: string;
+  assignedBranchIds: string[];
+  branches: Array<{ id: string; name: string }>;
+}) {
+  const { locale } = useI18n();
+  const isTh = locale === 'th';
+  const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  if (branches.length === 0) {
+    return null;
+  }
+
+  const assignedSet = new Set(assignedBranchIds);
+
+  const handleToggle = (branchId: string, assigned: boolean) => {
+    setPendingBranchId(branchId);
+    startTransition(async () => {
+      const res = await toggleMemberBranchAction({ userId, branchId, assigned });
+      setPendingBranchId(null);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(isTh ? 'อัปเดตสาขาประจำเรียบร้อยแล้ว' : 'Branch assignment updated.');
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {branches.map((branch) => {
+        const assigned = assignedSet.has(branch.id);
+        const busy = pendingBranchId === branch.id;
+        return (
+          <button
+            key={branch.id}
+            type="button"
+            disabled={Boolean(pendingBranchId)}
+            onClick={() => handleToggle(branch.id, assigned)}
+            aria-pressed={assigned}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-semibold transition-colors duration-150 ${
+              assigned
+                ? 'border-primary bg-ice text-primary-strong hover:bg-ice/80'
+                : 'border-border bg-paper text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            {busy ? (
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={2} aria-hidden />
+            ) : assigned ? (
+              <Check className="size-3.5" strokeWidth={2} aria-hidden />
+            ) : (
+              <Plus className="size-3.5" strokeWidth={2} aria-hidden />
+            )}
+            <span>{branch.name}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

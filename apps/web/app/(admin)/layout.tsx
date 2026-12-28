@@ -16,7 +16,7 @@ export default async function AdminLayout({
     getServerI18n(),
   ]);
 
-  if (authUser) {
+  if (authUser && authUser.tenant?.role !== 'maid') {
     return (
       <AdminShell
         user={{

@@ -296,6 +296,32 @@ export async function createMaidInviteAction(
   }
 }
 
+export async function toggleMemberBranchAction(input: {
+  userId: string;
+  branchId: string;
+  assigned: boolean;
+}): Promise<ActionState> {
+  try {
+    const ctx = await requireAdminContextOrThrow();
+    const result = input.assigned
+      ? await container.org.unassignUserFromBranch(ctx, input.branchId, input.userId)
+      : await container.org.assignUserToBranch(ctx, {
+          userId: input.userId,
+          branchId: input.branchId,
+        });
+
+    if (result.isErr()) {
+      return { error: result.error.message };
+    }
+
+    revalidatePath('/admin/team');
+    revalidatePath('/maid');
+    return { success: 'Updated branch assignment.' };
+  } catch (error) {
+    return { error: formatError(error, 'Failed to update branch assignment.') };
+  }
+}
+
 export async function createChecklistTemplateAction(
   _prevState: ActionState,
   formData: FormData

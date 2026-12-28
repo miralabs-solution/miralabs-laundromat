@@ -36,7 +36,6 @@ function pickImageFileFromDevice(): Promise<File> {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
     input.style.display = 'none';
 
     const cleanup = () => {
@@ -47,7 +46,7 @@ function pickImageFileFromDevice(): Promise<File> {
       const file = input.files?.[0];
       cleanup();
       if (!file) {
-        reject(new ValidationError('No photo was captured.'));
+        reject(new ValidationError('ยังไม่ได้เลือกรูปภาพ'));
         return;
       }
       resolve(file);
@@ -55,13 +54,16 @@ function pickImageFileFromDevice(): Promise<File> {
 
     input.oncancel = () => {
       cleanup();
-      reject(new ValidationError('Photo capture cancelled.'));
+      reject(new ValidationError('ยกเลิกการถ่ายรูป'));
     };
 
     document.body.appendChild(input);
     input.click();
   });
 }
+
+const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_COMPRESSED_IMAGE_BYTES = 200 * 1024; // 200 KB per AGENTS.md standard
 
 export class WebDeviceAdapter implements DevicePort {
   async captureCompressedPhoto(options: {
@@ -73,17 +75,37 @@ export class WebDeviceAdapter implements DevicePort {
     }
 
     const rawFile = await pickImageFileFromDevice();
+    if (rawFile.size > MAX_RAW_IMAGE_BYTES) {
+      throw new ValidationError('ไฟล์รูปมีขนาดใหญ่เกิน 15 MB กรุณาถ่ายหรือเลือกรูปที่เล็กลง');
+    }
+
     const maxWidth = options.maxWidth ?? 1280;
     const initialQuality = options.quality ?? 0.75;
 
     try {
-      const compressed = await imageCompression(rawFile, {
+      let compressed = await imageCompression(rawFile, {
         maxSizeMB: 0.2,
         maxWidthOrHeight: maxWidth,
         useWebWorker: true,
         fileType: 'image/webp',
         initialQuality,
       });
+
+      if (compressed.size > MAX_COMPRESSED_IMAGE_BYTES) {
+        compressed = await imageCompression(compressed, {
+          maxSizeMB: 0.18,
+          maxWidthOrHeight: Math.min(maxWidth, 960),
+          useWebWorker: true,
+          fileType: 'image/webp',
+          initialQuality: 0.6,
+        });
+      }
+
+      if (compressed.size > MAX_COMPRESSED_IMAGE_BYTES) {
+        throw new ValidationError(
+          'ไม่สามารถย่อขนาดรูปให้ไม่เกิน 200 KB ได้ กรุณาถ่ายรูปใหม่อีกครั้ง'
+        );
+      }
 
       const blob =
         compressed.type === 'image/webp'
@@ -94,7 +116,10 @@ export class WebDeviceAdapter implements DevicePort {
 
       return { blob, previewUrl, width, height };
     } catch (error) {
-      throw new ExternalProviderError('Failed to compress captured photo.', error, {
+      if (error instanceof ValidationError) {
+        throw error;
+      }
+      throw new ExternalProviderError('ไม่สามารถย่อขนาดรูปภาพได้ กรุณาลองใหม่อีกครั้ง', error, {
         provider: 'browser-image-compression',
       });
     }
