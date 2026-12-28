@@ -633,6 +633,10 @@ export function ShiftChecklistClient({
               inputMode="decimal"
               min="0"
               step="0.01"
+              aria-invalid={
+                waterMeter.trim() !== '' &&
+                (Number.isNaN(Number(waterMeter)) || Number(waterMeter) < 0)
+              }
               value={waterMeter}
               onChange={(e) => setWaterMeter(e.target.value)}
               placeholder="0.00"
@@ -652,6 +656,10 @@ export function ShiftChecklistClient({
               inputMode="decimal"
               min="0"
               step="0.01"
+              aria-invalid={
+                electricMeter.trim() !== '' &&
+                (Number.isNaN(Number(electricMeter)) || Number(electricMeter) < 0)
+              }
               value={electricMeter}
               onChange={(e) => setElectricMeter(e.target.value)}
               placeholder="0.00"

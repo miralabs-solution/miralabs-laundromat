@@ -342,12 +342,10 @@ export function ReportIssueClient({
           <CheckCircle2 className="size-6" strokeWidth={2} aria-hidden />
         </div>
         <h1 className="mt-3 text-title text-foreground">
-          {isTh ? 'ส่งใบแจ้งซ่อมเรียบร้อยแล้ว' : 'Issue Reported'}
+          {t.maid.ticketSubmittedTitle}
         </h1>
         <p className="mt-1 text-supporting text-muted-foreground">
-          {isTh
-            ? 'ระบบได้แจ้งเตือนไปยังเจ้าของร้านผ่าน Telegram แล้ว'
-            : 'The shop owner has been alerted via Telegram.'}
+          {t.maid.ticketSubmittedDesc}
         </p>
         <div className="mt-6 flex flex-col gap-3">
           <Button
@@ -357,19 +355,23 @@ export function ReportIssueClient({
                 URL.revokeObjectURL(photo.previewUrl);
               }
               setSubmittedId(null);
+              setMode('asset');
+              setSelectedAsset(null);
+              setSeverity('medium');
               setTitle('');
               setDescription('');
               setPhotos([]);
+              setError(null);
             }}
             className="w-full"
           >
-            {isTh ? 'แจ้งปัญหาเพิ่มเติม' : 'Report Another Issue'}
+            {t.maid.reportAnotherIssue}
           </Button>
           <Link
             href="/maid"
             className={buttonClasses({ variant: 'outline', size: 'lg', className: 'w-full' })}
           >
-            {isTh ? 'กลับหน้าหลักกะงาน' : 'Back to Shift Home'}
+            {t.maid.backToShiftHome}
           </Link>
         </div>
       </Card>
@@ -411,11 +413,7 @@ export function ReportIssueClient({
             >
               <QrCode className="size-5" strokeWidth={2} aria-hidden />
               <span>
-                {isAssetSelected
-                  ? isTh
-                    ? 'สแกน QR เครื่องใหม่'
-                    : 'Re-scan Machine QR'
-                  : t.maid.scanMachineQr}
+                {isAssetSelected ? t.maid.rescanMachineQr : t.maid.scanMachineQr}
               </span>
             </button>
 

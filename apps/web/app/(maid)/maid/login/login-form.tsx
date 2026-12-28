@@ -63,6 +63,7 @@ export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) 
             name="phone"
             type="tel"
             inputMode="tel"
+            autoComplete="tel"
             required
             aria-required="true"
             aria-invalid={Boolean(localizedError)}
@@ -84,6 +85,7 @@ export function MaidPinLoginForm({ nextPath = '/maid' }: { nextPath?: string }) 
             name="pin"
             type="password"
             inputMode="numeric"
+            autoComplete="current-password"
             pattern="\d{4,6}"
             minLength={4}
             maxLength={6}

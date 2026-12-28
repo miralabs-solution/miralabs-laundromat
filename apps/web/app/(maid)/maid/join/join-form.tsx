@@ -74,8 +74,10 @@ export function MaidJoinForm({
             id="join-name"
             name="displayName"
             type="text"
+            autoComplete="name"
             required
             aria-required="true"
+            aria-invalid={Boolean(localizedError && !displayName.trim())}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder={locale === 'th' ? 'คุณนก' : 'Khun Nok'}
@@ -94,8 +96,10 @@ export function MaidJoinForm({
             name="phone"
             type="tel"
             inputMode="tel"
+            autoComplete="tel"
             required
             aria-required="true"
+            aria-invalid={Boolean(localizedError && !phone.trim())}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="0891234567"
@@ -114,6 +118,7 @@ export function MaidJoinForm({
             name="pin"
             type="password"
             inputMode="numeric"
+            autoComplete="new-password"
             pattern="\d{4,6}"
             minLength={4}
             maxLength={6}

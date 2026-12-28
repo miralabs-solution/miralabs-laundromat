@@ -1,11 +1,11 @@
 import { WashingMachine } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { SignOutButton } from '@/components/sign-out-button';
 import { LanguageSwitcher } from '@/lib/i18n/client';
 import { getServerI18n } from '@/lib/i18n/server';
 import { resolveAuthenticatedUser } from '@/lib/session';
 import { LineBrowserBanner } from './line-browser-banner';
+import { MaidHeaderSignOut } from './maid-header-sign-out';
 import { maidSignOutAction } from './maid/actions';
 
 export default async function MaidLayout({
@@ -34,7 +34,9 @@ export default async function MaidLayout({
 
           <div className="flex shrink-0 items-center gap-1.5">
             <LanguageSwitcher compact />
-            {authUser?.tenant && <SignOutButton signOutAction={maidSignOutAction} />}
+            {authUser?.tenant && (
+              <MaidHeaderSignOut signOutAction={maidSignOutAction} />
+            )}
           </div>
         </div>
       </header>

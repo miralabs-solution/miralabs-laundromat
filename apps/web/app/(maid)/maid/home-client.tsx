@@ -181,6 +181,7 @@ export function MaidHomeClient({
     (Boolean(initialQrToken) || Boolean(initialQrError)) && !activeShift,
   );
   const [checkOutOpen, setCheckOutOpen] = useState(false);
+  const [checkOutOpenedAtMs, setCheckOutOpenedAtMs] = useState<number>(0);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId);
@@ -596,9 +597,7 @@ export function MaidHomeClient({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
-              <DropdownMenuLabel>
-                {isTh ? 'เมนูพนักงาน' : 'Staff Menu'}
-              </DropdownMenuLabel>
+              <DropdownMenuLabel>{t.maid.staffMenu}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
                 <User
@@ -606,43 +605,55 @@ export function MaidHomeClient({
                   strokeWidth={2}
                   aria-hidden
                 />
-                <span>{isTh ? 'ข้อมูลส่วนตัว' : 'Profile'}</span>
+                <span>{t.maid.profile}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'ประวัติการทำงาน' : 'Work History')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.workHistory)}
               >
-                <History
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'ประวัติการทำงาน' : 'Work History'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <History
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.workHistory}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'แจ้งลา' : 'Leave Request')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.leaveRequest)}
               >
-                <CalendarOff
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'แจ้งลา' : 'Leave Request'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <CalendarOff
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.leaveRequest}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() =>
-                  handleComingSoon(isTh ? 'การเงิน' : 'Finance & Wages')
-                }
+                className='justify-between gap-3'
+                onSelect={() => handleComingSoon(t.maid.financeWages)}
               >
-                <Wallet
-                  className='size-4 text-muted-foreground'
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{isTh ? 'การเงิน' : 'Finance'}</span>
+                <span className='inline-flex items-center gap-2'>
+                  <Wallet
+                    className='size-4 text-muted-foreground'
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <span>{t.maid.financeWages}</span>
+                </span>
+                <span className='rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] font-semibold text-muted-foreground'>
+                  {t.maid.comingSoonBadge}
+                </span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -683,12 +694,13 @@ export function MaidHomeClient({
           size='lg'
           onClick={() => {
             setCheckOutError(null);
+            setCheckOutOpenedAtMs(Date.now());
             setCheckOutOpen(true);
           }}
           className='w-full'
         >
           <LogOut className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็กเอาต์ออกงาน' : 'Check Out'}
+          {isTh ? 'เช็กเอาต์ออกงาน' : t.maid.checkOutButton}
         </Button>
       ) : (
         <Button
@@ -702,7 +714,7 @@ export function MaidHomeClient({
           className='w-full'
         >
           <LogIn className='size-5' strokeWidth={2} aria-hidden />
-          {isTh ? 'เช็กอินเข้างาน' : 'Check In'}
+          {t.maid.checkInModalTitle}
         </Button>
       )}
 
@@ -719,7 +731,7 @@ export function MaidHomeClient({
             </span>
             <div>
               <p className='text-supporting font-semibold text-foreground'>
-                {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
+                {t.maid.shiftReportCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground tabular-nums'>
                 {isTh
@@ -743,10 +755,10 @@ export function MaidHomeClient({
             </span>
             <div>
               <p className='text-supporting font-semibold text-muted-foreground'>
-                {isTh ? 'รายงานการทำงาน' : 'Shift Report'}
+                {t.maid.shiftReportCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
+                {t.maid.checkInToUnlock}
               </p>
             </div>
           </button>
@@ -763,10 +775,10 @@ export function MaidHomeClient({
             </span>
             <div>
               <p className='text-supporting font-semibold text-foreground'>
-                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+                {t.maid.reportIssueCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'สแกน QR / แจ้งซ่อม' : 'Scan QR / Ticket'}
+                {t.maid.reportIssueCardSubtitle}
               </p>
             </div>
           </Link>
@@ -785,10 +797,10 @@ export function MaidHomeClient({
             </span>
             <div>
               <p className='text-supporting font-semibold text-muted-foreground'>
-                {isTh ? 'แจ้งปัญหาร้าน/เครื่องจักร' : 'Report Issue'}
+                {t.maid.reportIssueCardTitle}
               </p>
               <p className='mt-0.5 text-caption text-muted-foreground'>
-                {isTh ? 'เช็กอินก่อนใช้งาน' : 'Check in to unlock'}
+                {t.maid.checkInToUnlock}
               </p>
             </div>
           </button>
@@ -799,14 +811,8 @@ export function MaidHomeClient({
       <Dialog open={checkInOpen} onOpenChange={setCheckInOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh ? 'เช็กอินเข้างาน' : 'Shift Check-In'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'เลือกสาขาที่เข้างาน ยืนยันพิกัด GPS และถ่ายรูปหน้างานเพื่อเริ่มกะ'
-                : 'Select your branch, verify GPS, and take a check-in photo.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.checkInModalTitle}</DialogTitle>
+            <DialogDescription>{t.maid.checkInModalDesc}</DialogDescription>
           </DialogHeader>
 
           <DialogBody className='space-y-5'>
@@ -896,12 +902,10 @@ export function MaidHomeClient({
                 >
                   <QrCode className='size-4' strokeWidth={2} aria-hidden />
                   {qrToken
-                    ? isTh
-                      ? 'สแกน QR สาขาใหม่'
-                      : 'Re-scan Branch QR'
-                    : isTh
-                      ? 'หรือสแกน QR สาขา (ไม่บังคับ)'
-                      : 'Or Scan Branch QR (Optional)'}
+                    ? t.maid.rescanBranchQr
+                    : branches.length === 0
+                      ? t.maid.scanBranchQr
+                      : t.maid.scanBranchQrOptional}
                 </Button>
                 {qrToken && (
                   <Button
@@ -1060,6 +1064,12 @@ export function MaidHomeClient({
               <Input
                 id='override-reason'
                 type='text'
+                aria-required={isWithinGeofence === false ? 'true' : undefined}
+                aria-invalid={Boolean(
+                  formError &&
+                    isWithinGeofence === false &&
+                    !overrideReason.trim(),
+                )}
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
                 placeholder={
@@ -1081,7 +1091,7 @@ export function MaidHomeClient({
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckInOpen(false)}
             >
@@ -1103,7 +1113,7 @@ export function MaidHomeClient({
               ) : (
                 <CheckCircle2 className='size-5' strokeWidth={2} aria-hidden />
               )}
-              {busyStep ?? (isTh ? 'ยืนยันลงเวลาเข้างาน' : 'Confirm Check-In')}
+              {busyStep ?? t.maid.confirmCheckIn}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1113,23 +1123,15 @@ export function MaidHomeClient({
       <Dialog open={checkOutOpen} onOpenChange={setCheckOutOpen}>
         <DialogContent closeLabel={t.common.cancel}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh
-                ? 'ยืนยันการเช็กเอาต์ใช่หรือไม่'
-                : 'Confirm Shift Check-Out?'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'กรุณาตรวจสอบรายละเอียดกะงานก่อนลงเวลาออกงาน'
-                : 'Review your shift summary before checking out.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.checkOutModalTitle}</DialogTitle>
+            <DialogDescription>{t.maid.checkOutModalDesc}</DialogDescription>
           </DialogHeader>
 
           {activeShift &&
             (() => {
               const duration = formatWorkedDuration(
                 activeShift.checkInAtIso,
-                Date.now(),
+                checkOutOpenedAtMs || new Date(activeShift.checkInAtIso).getTime(),
                 isTh,
               );
               return (
@@ -1158,7 +1160,7 @@ export function MaidHomeClient({
                           strokeWidth={2}
                           aria-hidden
                         />
-                        {isTh ? 'เวลาทำงานทั้งหมด' : 'Total Worked Time'}
+                        {t.maid.totalWorkedTime}
                       </span>
                       <span className='font-semibold text-primary-strong tabular-nums'>
                         {duration.human} ({duration.hoursDecimal}{' '}
@@ -1179,7 +1181,7 @@ export function MaidHomeClient({
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               disabled={Boolean(busyStep)}
               onClick={() => setCheckOutOpen(false)}
             >
@@ -1202,7 +1204,7 @@ export function MaidHomeClient({
               ) : (
                 <LogOut className='size-5' strokeWidth={2} aria-hidden />
               )}
-              {busyStep ?? (isTh ? 'ยืนยันเช็กเอาต์' : 'Confirm Check-Out')}
+              {busyStep ?? t.maid.confirmCheckOut}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1210,16 +1212,10 @@ export function MaidHomeClient({
 
       {/* Dialog 3: Staff Profile Modal (from ⋮ menu) */}
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
-        <DialogContent closeLabel={t.common.cancel}>
+        <DialogContent closeLabel={t.common.close}>
           <DialogHeader>
-            <DialogTitle>
-              {isTh ? 'ข้อมูลส่วนตัว' : 'Staff Profile'}
-            </DialogTitle>
-            <DialogDescription>
-              {isTh
-                ? 'รายละเอียดบัญชีและสาขาที่คุณดูแล'
-                : 'Your account and assigned branches.'}
-            </DialogDescription>
+            <DialogTitle>{t.maid.profileTitle}</DialogTitle>
+            <DialogDescription>{t.maid.profileDesc}</DialogDescription>
           </DialogHeader>
 
           <DialogBody className='space-y-4'>
@@ -1271,10 +1267,10 @@ export function MaidHomeClient({
             <Button
               type='button'
               variant='outline'
-              size='sm'
+              size='default'
               onClick={() => setProfileOpen(false)}
             >
-              {isTh ? 'ปิด' : 'Close'}
+              {t.common.close}
             </Button>
           </DialogFooter>
         </DialogContent>
