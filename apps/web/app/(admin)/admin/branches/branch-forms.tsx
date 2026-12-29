@@ -42,13 +42,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile } from '@/lib/admin-upload';
 import { createWebDeviceAdapter } from '@/lib/device-web';
@@ -120,18 +114,24 @@ function FieldLabel({
 function FormSection({
   icon: Icon,
   title,
+  action,
   children,
 }: {
   icon: typeof Store;
   title: string;
+  /** Rendered right-aligned on the heading row. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="space-y-4">
-      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
-        <Icon className="size-4" strokeWidth={2} aria-hidden />
-        {title}
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
+          <Icon className="size-4" strokeWidth={2} aria-hidden />
+          {title}
+        </h3>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -468,7 +468,32 @@ function BranchFormDialog({
           )}
 
           <DialogBody className="space-y-7">
-            <FormSection icon={Store} title={t.branches.sectionShopInfo}>
+            <FormSection
+              icon={Store}
+              title={t.branches.sectionShopInfo}
+              action={
+                isEdit ? (
+                  <div className="flex items-center gap-2.5">
+                    <input type="hidden" name="isActive" value={isActive} />
+                    <label
+                      htmlFor={`${idPrefix}-status`}
+                      className="text-supporting font-semibold text-foreground"
+                    >
+                      {t.common.status}
+                    </label>
+                    <span className="text-caption text-muted-foreground">
+                      {isActive === 'true' ? t.common.active : t.common.inactive}
+                    </span>
+                    <Switch
+                      id={`${idPrefix}-status`}
+                      checked={isActive === 'true'}
+                      onCheckedChange={(next) => setIsActive(next ? 'true' : 'false')}
+                      disabled={busy}
+                    />
+                  </div>
+                ) : undefined
+              }
+            >
               <div>
                 <FieldLabel htmlFor={`${idPrefix}-name`}>
                   {t.branches.branchName} *
@@ -717,48 +742,25 @@ function BranchFormDialog({
             </FormSection>
 
             <FormSection icon={Bell} title={t.branches.sectionAlerts}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <FieldLabel htmlFor={`${idPrefix}-telegram`}>
-                    {t.branches.telegramChatId}
-                  </FieldLabel>
-                  <Input
-                    id={`${idPrefix}-telegram`}
-                    name="telegramChatId"
-                    type="text"
-                    value={telegramChatId}
-                    onChange={(e) => setTelegramChatId(e.target.value)}
-                    placeholder="-1001234567890"
-                    aria-describedby={`${idPrefix}-telegram-hint`}
-                  />
-                  <p
-                    id={`${idPrefix}-telegram-hint`}
-                    className="mt-1 text-caption text-muted-foreground"
-                  >
-                    {t.branches.telegramHint}
-                  </p>
-                </div>
-
-                {isEdit && (
-                  <div>
-                    <FieldLabel htmlFor={`${idPrefix}-status`}>
-                      {t.common.status}
-                    </FieldLabel>
-                    <Select
-                      name="isActive"
-                      value={isActive}
-                      onValueChange={setIsActive}
-                    >
-                      <SelectTrigger id={`${idPrefix}-status`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="true">{t.common.active}</SelectItem>
-                        <SelectItem value="false">{t.common.inactive}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
+              <div>
+                <FieldLabel htmlFor={`${idPrefix}-telegram`}>
+                  {t.branches.telegramChatId}
+                </FieldLabel>
+                <Input
+                  id={`${idPrefix}-telegram`}
+                  name="telegramChatId"
+                  type="text"
+                  value={telegramChatId}
+                  onChange={(e) => setTelegramChatId(e.target.value)}
+                  placeholder="-1001234567890"
+                  aria-describedby={`${idPrefix}-telegram-hint`}
+                />
+                <p
+                  id={`${idPrefix}-telegram-hint`}
+                  className="mt-1 text-caption text-muted-foreground"
+                >
+                  {t.branches.telegramHint}
+                </p>
               </div>
             </FormSection>
 

@@ -145,7 +145,7 @@ export const en = {
     editBranchDialogDesc: 'Update the shop details, check-in location, and alerts for this branch.',
     sectionShopInfo: 'Shop details',
     sectionLocation: 'Location & check-in',
-    sectionAlerts: 'Alerts & status',
+    sectionAlerts: 'Alerts',
     description: 'Description (optional)',
     descriptionPlaceholder: 'e.g. Open 24/7, 6 parking spaces, next to the coffee shop',
     photo: 'Storefront photo (optional)',

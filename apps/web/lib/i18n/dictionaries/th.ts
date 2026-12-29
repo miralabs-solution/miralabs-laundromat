@@ -147,7 +147,7 @@ export const th: Dictionary = {
     editBranchDialogDesc: 'ปรับข้อมูลร้าน พิกัดเช็กอิน และการแจ้งเตือนของสาขานี้',
     sectionShopInfo: 'ข้อมูลร้าน',
     sectionLocation: 'ที่ตั้งและการเช็กอิน',
-    sectionAlerts: 'การแจ้งเตือนและสถานะ',
+    sectionAlerts: 'การแจ้งเตือน',
     description: 'คำอธิบายสาขา (ไม่บังคับ)',
     descriptionPlaceholder: 'เช่น เปิด 24 ชม. มีที่จอดรถ 6 คัน อยู่ติดร้านกาแฟ',
     photo: 'รูปหน้าร้าน (ไม่บังคับ)',
