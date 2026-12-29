@@ -43,6 +43,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { FormSection } from '@/components/ui/form-section';
+import { Label } from '@/components/ui/label';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile } from '@/lib/admin-upload';
 import { createWebDeviceAdapter } from '@/lib/device-web';
@@ -94,49 +96,6 @@ export function parseCoordinateInput(
   return null;
 }
 
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
-  );
-}
-
-function FormSection({
-  icon: Icon,
-  title,
-  action,
-  children,
-}: {
-  icon: typeof Store;
-  title: string;
-  /** Rendered right-aligned on the heading row. */
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
-          <Icon className="size-4" strokeWidth={2} aria-hidden />
-          {title}
-        </h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 export function CreateOrganizationForm({
   defaultDisplayName,
   defaultPhone,
@@ -170,7 +129,7 @@ export function CreateOrganizationForm({
 
       <form action={dispatch} className="mt-6 space-y-4">
         <div>
-          <FieldLabel htmlFor="org-name">{t.branches.orgNameLabel}</FieldLabel>
+          <Label htmlFor="org-name">{t.branches.orgNameLabel}</Label>
           <Input
             id="org-name"
             name="name"
@@ -184,7 +143,7 @@ export function CreateOrganizationForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <FieldLabel htmlFor="owner-name">{t.auth.fullName}</FieldLabel>
+            <Label htmlFor="owner-name">{t.auth.fullName}</Label>
             <Input
               id="owner-name"
               name="ownerDisplayName"
@@ -197,7 +156,7 @@ export function CreateOrganizationForm({
             />
           </div>
           <div>
-            <FieldLabel htmlFor="owner-phone">{t.auth.phone}</FieldLabel>
+            <Label htmlFor="owner-phone">{t.auth.phone}</Label>
             <Input
               id="owner-phone"
               name="ownerPhone"
@@ -475,12 +434,9 @@ function BranchFormDialog({
                 isEdit ? (
                   <div className="flex items-center gap-2.5">
                     <input type="hidden" name="isActive" value={isActive} />
-                    <label
-                      htmlFor={`${idPrefix}-status`}
-                      className="text-supporting font-semibold text-foreground"
-                    >
+                    <Label htmlFor={`${idPrefix}-status`} className="mb-0">
                       {t.common.status}
-                    </label>
+                    </Label>
                     <span className="text-caption text-muted-foreground">
                       {isActive === 'true' ? t.common.active : t.common.inactive}
                     </span>
@@ -495,9 +451,9 @@ function BranchFormDialog({
               }
             >
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-name`}>
+                <Label htmlFor={`${idPrefix}-name`}>
                   {t.branches.branchName} *
-                </FieldLabel>
+                </Label>
                 <Input
                   id={`${idPrefix}-name`}
                   name="name"
@@ -510,9 +466,9 @@ function BranchFormDialog({
               </div>
 
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-description`}>
+                <Label htmlFor={`${idPrefix}-description`}>
                   {t.branches.description}
-                </FieldLabel>
+                </Label>
                 <Textarea
                   id={`${idPrefix}-description`}
                   name="description"
@@ -600,9 +556,9 @@ function BranchFormDialog({
 
             <FormSection icon={MapPin} title={t.branches.sectionLocation}>
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-address`}>
+                <Label htmlFor={`${idPrefix}-address`}>
                   {t.branches.address}
-                </FieldLabel>
+                </Label>
                 <Input
                   id={`${idPrefix}-address`}
                   name="address"
@@ -614,9 +570,9 @@ function BranchFormDialog({
               </div>
 
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-coord-paste`}>
+                <Label htmlFor={`${idPrefix}-coord-paste`}>
                   {t.branches.pasteCoordsLabel}
-                </FieldLabel>
+                </Label>
                 <Input
                   id={`${idPrefix}-coord-paste`}
                   type="text"
@@ -668,9 +624,9 @@ function BranchFormDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-lat`}>
+                  <Label htmlFor={`${idPrefix}-lat`}>
                     {t.branches.latitude} *
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id={`${idPrefix}-lat`}
                     name="lat"
@@ -686,9 +642,9 @@ function BranchFormDialog({
                   />
                 </div>
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-lng`}>
+                  <Label htmlFor={`${idPrefix}-lng`}>
                     {t.branches.longitude} *
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id={`${idPrefix}-lng`}
                     name="lng"
@@ -706,9 +662,9 @@ function BranchFormDialog({
               </div>
 
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-radius`}>
+                <Label htmlFor={`${idPrefix}-radius`}>
                   {t.branches.radiusMeters} *
-                </FieldLabel>
+                </Label>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     id={`${idPrefix}-radius`}
@@ -743,9 +699,9 @@ function BranchFormDialog({
 
             <FormSection icon={Bell} title={t.branches.sectionAlerts}>
               <div>
-                <FieldLabel htmlFor={`${idPrefix}-telegram`}>
+                <Label htmlFor={`${idPrefix}-telegram`}>
                   {t.branches.telegramChatId}
-                </FieldLabel>
+                </Label>
                 <Input
                   id={`${idPrefix}-telegram`}
                   name="telegramChatId"

@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createMaidInviteAction,
@@ -176,7 +177,7 @@ function InviteDialog({
           <form action={dispatch} className="contents">
             <DialogBody className="space-y-4">
               <div>
-                <FieldLabel htmlFor="invite-branch">{t.team.selectBranch} *</FieldLabel>
+                <Label htmlFor="invite-branch">{t.team.selectBranch} *</Label>
                 <Select name="branchId" required value={branchId} onValueChange={setBranchId}>
                   <SelectTrigger id="invite-branch">
                     <SelectValue placeholder={t.team.selectBranch} />
@@ -193,9 +194,9 @@ function InviteDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor="invite-name">
+                  <Label htmlFor="invite-name">
                     {t.auth.fullName} ({t.common.optional})
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id="invite-name"
                     name="displayName"
@@ -207,9 +208,9 @@ function InviteDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="invite-phone">
+                  <Label htmlFor="invite-phone">
                     {t.auth.phone} ({t.common.optional})
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id="invite-phone"
                     name="phone"
@@ -248,23 +249,6 @@ function InviteDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
   );
 }
 
@@ -569,12 +553,7 @@ export function StaffAccountControls({
             <DialogBody className="space-y-3">
               {pinError && <Alert tone="error">{pinError}</Alert>}
               <div>
-                <label
-                  htmlFor={`reset-pin-${userId}`}
-                  className="mb-1.5 block text-supporting font-semibold text-foreground"
-                >
-                  {t.auth.pin}
-                </label>
+                <Label htmlFor={`reset-pin-${userId}`}>{t.auth.pin}</Label>
                 <Input
                   id={`reset-pin-${userId}`}
                   type="password"

@@ -37,6 +37,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FormSection } from '@/components/ui/form-section';
+import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { getAssetStatusMeta } from '@/lib/status';
@@ -53,43 +55,6 @@ const INITIAL_STATE: ActionState = {};
 function formatDateInput(value: Date | null): string {
   if (!value) return '';
   return new Date(value).toISOString().slice(0, 10);
-}
-
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
-  );
-}
-
-function FormSection({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: typeof Boxes;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
-        <Icon className="size-4" strokeWidth={2} aria-hidden />
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
 }
 
 function useCategoryLabels(): Record<AssetCategory, string> {
@@ -327,7 +292,7 @@ function AssetFormDialog({
             <FormSection icon={Boxes} title={t.assets.sectionIdentity}>
               {!isEdit && (
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-branch`}>{t.common.branch} *</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-branch`}>{t.common.branch} *</Label>
                   <Select name="branchId" required value={branchId} onValueChange={setBranchId}>
                     <SelectTrigger id={`${idPrefix}-branch`}>
                       <SelectValue placeholder={t.common.branch} />
@@ -345,7 +310,7 @@ function AssetFormDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-code`}>{t.assets.code} *</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-code`}>{t.assets.code} *</Label>
                   <Input
                     id={`${idPrefix}-code`}
                     name="code"
@@ -358,7 +323,7 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-name`}>{t.assets.name} *</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-name`}>{t.assets.name} *</Label>
                   <Input
                     id={`${idPrefix}-name`}
                     name="name"
@@ -371,7 +336,7 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-category`}>{t.assets.category} *</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-category`}>{t.assets.category} *</Label>
                   <Select
                     name="category"
                     value={category}
@@ -391,7 +356,7 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-status`}>{t.common.status}</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-status`}>{t.common.status}</Label>
                   <Select name="status" value={status} onValueChange={setStatus}>
                     <SelectTrigger id={`${idPrefix}-status`}>
                       <SelectValue />
@@ -409,7 +374,7 @@ function AssetFormDialog({
             <FormSection icon={Wrench} title={t.assets.sectionSpec}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-brand`}>{t.assets.brand}</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-brand`}>{t.assets.brand}</Label>
                   <Input
                     id={`${idPrefix}-brand`}
                     name="brand"
@@ -421,7 +386,7 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-model`}>{t.assets.model}</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-model`}>{t.assets.model}</Label>
                   <Input
                     id={`${idPrefix}-model`}
                     name="model"
@@ -433,7 +398,7 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-serial`}>{t.assets.serialNo}</FieldLabel>
+                  <Label htmlFor={`${idPrefix}-serial`}>{t.assets.serialNo}</Label>
                   <Input
                     id={`${idPrefix}-serial`}
                     name="serialNo"
@@ -445,9 +410,9 @@ function AssetFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor={`${idPrefix}-warranty`}>
+                  <Label htmlFor={`${idPrefix}-warranty`}>
                     {t.assets.warrantyUntil}
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id={`${idPrefix}-warranty`}
                     name="warrantyUntil"
@@ -458,9 +423,9 @@ function AssetFormDialog({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <FieldLabel htmlFor={`${idPrefix}-vendor`}>
+                  <Label htmlFor={`${idPrefix}-vendor`}>
                     {t.assets.vendorContact}
-                  </FieldLabel>
+                  </Label>
                   <Input
                     id={`${idPrefix}-vendor`}
                     name="vendorContact"
