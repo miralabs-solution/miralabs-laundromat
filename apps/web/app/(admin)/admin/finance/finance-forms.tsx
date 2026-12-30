@@ -27,6 +27,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FormSection } from '@/components/ui/form-section';
+import { Label } from '@/components/ui/label';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile } from '@/lib/admin-upload';
 import { getBangkokIsoDate } from '@/lib/format';
@@ -53,43 +55,6 @@ const EXPENSE_CATEGORIES: FinanceCategory[] = [
   'rent',
   'other',
 ];
-
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
-  );
-}
-
-function FormSection({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: typeof Receipt;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
-        <Icon className="size-4" strokeWidth={2} aria-hidden />
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
 
 function TransactionFormDialog({
   branches,
@@ -254,7 +219,7 @@ function TransactionFormDialog({
             <FormSection icon={Receipt} title={t.finance.sectionEntry}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor="tx-branch">{t.common.branch} *</FieldLabel>
+                  <Label htmlFor="tx-branch">{t.common.branch} *</Label>
                   <Select
                     name="branchId"
                     required
@@ -275,7 +240,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="tx-date">{t.finance.date}</FieldLabel>
+                  <Label htmlFor="tx-date">{t.finance.date}</Label>
                   <Input
                     id="tx-date"
                     name="occurredAt"
@@ -286,7 +251,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="tx-type">{t.finance.type} *</FieldLabel>
+                  <Label htmlFor="tx-type">{t.finance.type} *</Label>
                   <Select
                     name="type"
                     value={type}
@@ -303,7 +268,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="tx-category">{t.finance.category} *</FieldLabel>
+                  <Label htmlFor="tx-category">{t.finance.category} *</Label>
                   <Select
                     name="category"
                     value={category}
@@ -323,7 +288,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <FieldLabel htmlFor="tx-amount">{t.finance.amountThb} *</FieldLabel>
+                  <Label htmlFor="tx-amount">{t.finance.amountThb} *</Label>
                   <Input
                     id="tx-amount"
                     name="amountThb"
@@ -344,9 +309,9 @@ function TransactionFormDialog({
             <FormSection icon={Wallet} title={t.finance.sectionPayment}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor="tx-method">
+                  <Label htmlFor="tx-method">
                     {t.finance.paymentMethodLabel}
-                  </FieldLabel>
+                  </Label>
                   <Select
                     name="paymentMethod"
                     value={paymentMethod}
@@ -370,9 +335,9 @@ function TransactionFormDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="tx-ticket">
+                  <Label htmlFor="tx-ticket">
                     {t.finance.relatedTicketLabel}
-                  </FieldLabel>
+                  </Label>
                   <input type="hidden" name="relatedTicketId" value={relatedTicketId} />
                   <Select
                     value={relatedTicketId || NO_TICKET_VALUE}
@@ -396,7 +361,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <FieldLabel htmlFor="tx-note">{t.common.notes}</FieldLabel>
+                  <Label htmlFor="tx-note">{t.common.notes}</Label>
                   <Input
                     id="tx-note"
                     name="note"
@@ -408,7 +373,7 @@ function TransactionFormDialog({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <FieldLabel htmlFor="tx-receipt">{t.finance.receiptPhoto}</FieldLabel>
+                  <Label htmlFor="tx-receipt">{t.finance.receiptPhoto}</Label>
                   <Input
                     ref={fileInputRef}
                     id="tx-receipt"

@@ -28,6 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FormSection } from '@/components/ui/form-section';
+import { Label } from '@/components/ui/label';
 import { localizeAdminError } from '@/lib/admin-errors';
 import { uploadAdminFile, validateAdminUploadSize } from '@/lib/admin-upload';
 import { useI18n } from '@/lib/i18n/client';
@@ -112,43 +114,6 @@ export function DeleteDocumentButton({
         </Button>
       }
     />
-  );
-}
-
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
-  );
-}
-
-function FormSection({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: typeof FileText;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <h3 className="flex items-center gap-2 text-caption font-semibold tracking-wide text-primary-strong uppercase">
-        <Icon className="size-4" strokeWidth={2} aria-hidden />
-        {title}
-      </h3>
-      {children}
-    </section>
   );
 }
 
@@ -303,7 +268,7 @@ function UploadDocumentDialog({
           <DialogBody className="space-y-7">
             <FormSection icon={FileText} title={t.docs.sectionDocInfo}>
               <div>
-                <FieldLabel htmlFor="doc-title">{t.docs.docTitle} *</FieldLabel>
+                <Label htmlFor="doc-title">{t.docs.docTitle} *</Label>
                 <Input
                   id="doc-title"
                   name="title"
@@ -317,7 +282,7 @@ function UploadDocumentDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <FieldLabel htmlFor="doc-branch">{t.common.branch} *</FieldLabel>
+                  <Label htmlFor="doc-branch">{t.common.branch} *</Label>
                   <Select
                     name="branchId"
                     required
@@ -338,7 +303,7 @@ function UploadDocumentDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="doc-type">{t.docs.docType} *</FieldLabel>
+                  <Label htmlFor="doc-type">{t.docs.docType} *</Label>
                   <Select
                     name="docType"
                     value={docType}
@@ -358,7 +323,7 @@ function UploadDocumentDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="doc-asset">{t.docs.linkedAsset}</FieldLabel>
+                  <Label htmlFor="doc-asset">{t.docs.linkedAsset}</Label>
                   <input type="hidden" name="assetId" value={assetId} />
                   <Select
                     value={assetId || BRANCH_LEVEL_VALUE}
@@ -383,7 +348,7 @@ function UploadDocumentDialog({
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="doc-expiry">{t.docs.expiresAt}</FieldLabel>
+                  <Label htmlFor="doc-expiry">{t.docs.expiresAt}</Label>
                   <Input
                     id="doc-expiry"
                     name="expiresAt"
@@ -397,7 +362,7 @@ function UploadDocumentDialog({
 
             <FormSection icon={Paperclip} title={t.docs.sectionFile}>
               <div>
-                <FieldLabel htmlFor="doc-file">{t.docs.fileLabel} *</FieldLabel>
+                <Label htmlFor="doc-file">{t.docs.fileLabel} *</Label>
                 <Input
                   ref={fileInputRef}
                   id="doc-file"

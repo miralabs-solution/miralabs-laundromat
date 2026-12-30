@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
 import { useI18n } from '@/lib/i18n/client';
 import {
   createChecklistTemplateAction,
@@ -37,23 +38,6 @@ import {
 const INITIAL_STATE: ActionState = {};
 /** Radix Select forbids an empty item value, so "all branches" needs a sentinel. */
 const ALL_BRANCHES_VALUE = '__all__';
-
-function FieldLabel({
-  htmlFor,
-  children,
-}: {
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-1.5 block text-supporting font-semibold text-foreground"
-    >
-      {children}
-    </label>
-  );
-}
 
 function ChecklistFormDialog({
   branches,
@@ -114,7 +98,7 @@ function ChecklistFormDialog({
         <form action={dispatch} className="contents">
           <DialogBody className="space-y-4">
             <div>
-              <FieldLabel htmlFor="tpl-title">{t.checklists.itemLabel} *</FieldLabel>
+              <Label htmlFor="tpl-title">{t.checklists.itemLabel} *</Label>
               <Input
                 id="tpl-title"
                 name="title"
@@ -128,7 +112,7 @@ function ChecklistFormDialog({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <FieldLabel htmlFor="tpl-branch">{t.common.branch}</FieldLabel>
+                <Label htmlFor="tpl-branch">{t.common.branch}</Label>
                 <input type="hidden" name="branchId" value={branchId} />
                 <Select
                   value={branchId || ALL_BRANCHES_VALUE}
@@ -151,7 +135,7 @@ function ChecklistFormDialog({
               </div>
 
               <div>
-                <FieldLabel htmlFor="tpl-order">{t.checklists.sortOrder}</FieldLabel>
+                <Label htmlFor="tpl-order">{t.checklists.sortOrder}</Label>
                 <Input
                   id="tpl-order"
                   name="sortOrder"
